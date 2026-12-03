@@ -350,6 +350,7 @@ function renderCatalog(){
   const inp = el("searchIn");
   inp.addEventListener("input", e=>{ favFilter=false; searchQ=e.target.value; el("searchClr").classList.toggle("on",!!searchQ); fillGrid(); });
   el("searchClr").addEventListener("click", ()=>{ searchQ=""; inp.value=""; el("searchClr").classList.remove("on"); fillGrid(); inp.focus(); });
+  el("chips").addEventListener("wheel", e=>{ if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){ el("chips").scrollLeft+=e.deltaY; e.preventDefault(); } }, {passive:false});
   fillGrid();
   setTimeout(()=>{ const on=$("#chips .chip.on"); if(on) on.scrollIntoView({inline:"center",block:"nearest"}); },30);
 }
