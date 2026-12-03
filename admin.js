@@ -252,7 +252,8 @@ async function reviewPay(payId, decision) {
 }
 
 async function loadDepts() {
-  const res = await api("/api/departments");
+  const [res, tres] = await Promise.all([api("/api/departments"), api("/api/topics")]);
+  const tp = tres.topics || {};
   const depts = res.departments.map(d => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -281,12 +282,38 @@ async function loadDepts() {
       </div>
       ${depts}
       <div class="card">
+        <b style="display:block;margin-bottom:6px">🧵 Guruh mavzulari (Topic ID)</b>
+        <div style="font-size:11px;color:var(--fg-m);margin-bottom:8px">Guruhda /myid yuborib Mavzu ID sini oling (masalan: 278)</div>
+        <div class="grid2" style="margin-bottom:8px">
+          <div><label style="font-size:11px;color:var(--fg-m)">Buyurtmalar ID</label><input id="tpOrder" value="${esc(tp.topic_order)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Usta ID</label><input id="tpUsta" value="${esc(tp.topic_usta)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Cheklar ID</label><input id="tpPay" value="${esc(tp.topic_pay)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Hammasi ID</label><input id="tpAll" value="${esc(tp.topic_all)}" placeholder=""></div>
+        </div>
+        <button class="btn" onclick="saveTopics()">Mavzularni saqlash</button>
+      </div>
+      <div class="card">
         <b style="display:block;margin-bottom:8px">🔑 Parolni o'zgartirish</b>
         <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
         <input id="newPwd" type="password" placeholder="Yangi parol (kamida 6 belgi)" style="margin-bottom:8px">
         <button class="btn" onclick="changePwd()">Parolni saqlash</button>
       </div>
     </div>`;
+}
+
+async function saveTopics() {
+  try {
+    await api("/api/topics", {
+      method: "POST",
+      body: JSON.stringify({
+        topic_order: el("tpOrder").value.trim(),
+        topic_usta: el("tpUsta").value.trim(),
+        topic_pay: el("tpPay").value.trim(),
+        topic_all: el("tpAll").value.trim(),
+      }),
+    });
+    toast("✅ Mavzular saqlandi");
+  } catch (e) { toast("❌ " + e.message); }
 }
 
 async function addDept() {
