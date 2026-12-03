@@ -4,8 +4,8 @@ const params = new URLSearchParams(location.search);
 const API_BASE = (params.get("api") || localStorage.getItem("ud_api_base") || "").replace(/\/+$/, "");
 if (params.get("api")) localStorage.setItem("ud_api_base", API_BASE);
 
-let token = sessionStorage.getItem("ud_admin_token") || "";
-let adminInfo = JSON.parse(sessionStorage.getItem("ud_admin_info") || "null");
+let token = localStorage.getItem("ud_admin_token") || "";
+let adminInfo = JSON.parse(localStorage.getItem("ud_admin_info") || "null");
 let curTab = "stats";
 let prodQ = "";
 let prodFilter = "all";
@@ -37,7 +37,54 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function renderLogin(err = "") {
+function renderSetup(isReset = false, curUsername = "") {
+  el("bnav").style.display = "none";
+  el("logoutBtn").style.display = "none";
+  el("hdrSub").textContent = isReset ? "Parolni tiklash" : "Birinchi kirish";
+  el("app").innerHTML = `
+    <div class="login-wrap">
+      <div class="card login-card">
+        <div class="login-ic">${isReset ? "🔑" : "🆕"}</div>
+        <h2 style="font-size:18px;margin-bottom:4px">${isReset ? "Yangi login va parol" : "Birinchi kirish"}</h2>
+        <p style="font-size:12px;color:var(--fg-m);margin-bottom:16px">${isReset ? "Esdan chiqqan bo'lsa, yangi login va parol o'rnating" : "O'zingizga qulay login va parol o'rnating — keyin shu bilan kirasiz"}</p>
+        <div class="field"><label>Login (kamida 3 belgi)</label><input id="sUser" value="${esc(curUsername)}" autocomplete="username" placeholder="Masalan: sardor"></div>
+        <div class="field"><label>Parol (kamida 4 belgi)</label><input id="sPass" type="password" autocomplete="new-password" placeholder="••••••••"></div>
+        <div class="field"><label>Parolni tasdiqlang</label><input id="sPass2" type="password" autocomplete="new-password" placeholder="••••••••"></div>
+        <button class="btn" id="setupBtn" onclick="doSetup()">Saqlash va kirish</button>
+        ${isReset ? `<button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--fg-m);width:100%" onclick="renderLogin()">← Kirishga qaytish</button>` : ""}
+        <div class="err-txt" id="sErr"></div>
+      </div>
+    </div>`;
+}
+
+async function doSetup() {
+  const username = el("sUser").value.trim();
+  const password = el("sPass").value;
+  const password2 = el("sPass2").value;
+  if (username.length < 3) { el("sErr").textContent = "Login kamida 3 ta belgi bo'lsin"; return; }
+  if (password.length < 4) { el("sErr").textContent = "Parol kamida 4 ta belgi bo'lsin"; return; }
+  if (password !== password2) { el("sErr").textContent = "Parollar mos kelmadi"; return; }
+  el("setupBtn").disabled = true;
+  el("sErr").textContent = "";
+  try {
+    const res = await api("/api/auth/setup", {
+      method: "POST",
+      body: JSON.stringify({ username, password, initData: tg ? tg.initData : "" }),
+    });
+    token = res.token;
+    adminInfo = res.admin;
+    localStorage.setItem("ud_admin_token", token);
+    localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+    toast("✅ Saqlandi!");
+    enterPanel();
+  } catch (e) {
+    el("sErr").textContent = e.message;
+  } finally {
+    if (el("setupBtn")) el("setupBtn").disabled = false;
+  }
+}
+
+function renderLogin(err = "", suggestedUser = "") {
   el("bnav").style.display = "none";
   el("logoutBtn").style.display = "none";
   el("hdrSub").textContent = "Admin kirish";
@@ -47,9 +94,10 @@ function renderLogin(err = "") {
         <div class="login-ic">🔐</div>
         <h2 style="font-size:18px;margin-bottom:4px">Admin Panel</h2>
         <p style="font-size:12px;color:var(--fg-m);margin-bottom:16px">Login va parolingizni kiriting</p>
-        <div class="field"><label>Login</label><input id="lUser" autocomplete="username" placeholder="admin1 / admin2"></div>
+        <div class="field"><label>Login</label><input id="lUser" value="${esc(suggestedUser)}" autocomplete="username" placeholder="Loginingiz"></div>
         <div class="field"><label>Parol</label><input id="lPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
         <button class="btn" id="loginBtn" onclick="doLogin()">Kirish</button>
+        <button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--gold);width:100%" onclick="renderSetup(true,'${esc(suggestedUser)}')">🔑 Parolni unutdingizmi? Qayta o'rnatish</button>
         <div class="err-txt" id="lErr">${esc(err)}</div>
       </div>
     </div>`;
@@ -68,8 +116,8 @@ async function doLogin() {
     });
     token = res.token;
     adminInfo = res.admin;
-    sessionStorage.setItem("ud_admin_token", token);
-    sessionStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+    localStorage.setItem("ud_admin_token", token);
+    localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
     enterPanel();
   } catch (e) {
     el("lErr").textContent = e.message;
@@ -81,8 +129,8 @@ async function doLogin() {
 function logout() {
   token = "";
   adminInfo = null;
-  sessionStorage.removeItem("ud_admin_token");
-  sessionStorage.removeItem("ud_admin_info");
+  localStorage.removeItem("ud_admin_token");
+  localStorage.removeItem("ud_admin_info");
   renderLogin();
 }
 
@@ -344,7 +392,7 @@ async function changePwd() {
   catch (e) { toast("❌ " + e.message); }
 }
 
-(function init() {
+(async function init() {
   try {
     if (tg) {
       tg.ready();
@@ -352,6 +400,21 @@ async function changePwd() {
       if (tg.colorScheme === "dark") document.documentElement.classList.add("dark");
     }
   } catch (e) {}
-  if (token) enterPanel();
-  else renderLogin();
+  if (token) {
+    enterPanel();
+    return;
+  }
+  try {
+    const st = await api("/api/auth/status", {
+      method: "POST",
+      body: JSON.stringify({ initData: tg ? tg.initData : "" }),
+    });
+    if (st.tg_verified && st.needs_setup) {
+      renderSetup(false);
+    } else {
+      renderLogin("", st.username || "");
+    }
+  } catch (e) {
+    renderLogin();
+  }
 })();
