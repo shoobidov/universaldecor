@@ -10,16 +10,16 @@ const CONTACT = {
 };
 
 const CATEGORIES = [
-  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  hero:"img/hero_plintus.jpg" },
-  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  hero:"img/hero_molding.jpg" },
-  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   hero:"img/hero_fasad.jpg" },
-  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     hero:"img/hero_duro.jpg" },
-  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    hero:"img/hero_panel.jpg" },
-  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    hero:"img/hero_penoplast.jpg" },
-  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    hero:"img/hero_polistirol.jpg" },
-  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      hero:"img/hero_polibeton.jpg" },
-  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     hero:"img/hero_podlojka.jpg" },
-  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     hero:"img/hero_penoshit.jpg" },
+  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  em:"🏛️", hero:"img/hero_plintus.jpg?v=3" },
+  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  em:"✨", hero:"img/hero_molding.jpg?v=3" },
+  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   em:"🏢", hero:"img/hero_fasad.jpg?v=3" },
+  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     em:"💠", hero:"img/hero_duro.jpg?v=3" },
+  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    em:"🧩", hero:"img/hero_panel.jpg?v=3" },
+  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    em:"⬜", hero:"img/hero_penoplast.jpg?v=3" },
+  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    em:"🧱", hero:"img/hero_polistirol.jpg?v=3" },
+  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      em:"🏗️", hero:"img/hero_polibeton.jpg?v=3" },
+  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     em:"📐", hero:"img/hero_podlojka.jpg?v=3" },
+  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     em:"🔳", hero:"img/hero_penoshit.jpg?v=3" },
 ];
 
 const S = (w, l, q) => {
@@ -29,7 +29,7 @@ const S = (w, l, q) => {
   if (q) a.push(["Upakovkada", q]);
   return a;
 };
-const IMG = id => "img/prod_" + id + ".jpg?v=2";
+const IMG = id => "img/prod_" + id + ".jpg?v=3";
 const PANEL_PRICE_NOTE = "Poliuretan o'lchamga qarab: 1.20×0.60 — 18 $ | 2.90×0.60 — 60 $ | 2.40×0.80 — 70 $ | 3.00×1.20 — 110 $";
 
 const PRODUCTS = [
