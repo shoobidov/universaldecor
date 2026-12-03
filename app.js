@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=6";
+const IMG_V = "?v=7";
 
 /* ---------- state ---------- */
 const store = {
@@ -31,10 +31,15 @@ const ICO = {
 const T = {
   uz:{
     navHome:"Asosiy", navCatalog:"Katalog", navCalc:"Kalkulyator", navCart:"Savat", navProfile:"Profil",
-    mZamer:"Zamer chaqirish", mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
-    zamerTitle:"Bepul zamer chaqirish", zamerSub:"O'lchovchi mutaxassis borib aniq hisob-kitob qilib beradi.",
-    zamerBtn:"📐 Zamer chaqirish", zamerCardSub:"Telefon va manzil qoldiring — mutaxassis bog'lanadi",
-    zamerOk:"✅ Zamer so'rovingiz yuborildi!",
+    mUsta:"Usta chaqirish", mPay:"Chek yuklash", mChannel:"Telegram kanal", mIg:"Instagram",
+    mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
+    ustaTitle:"Usta chaqirish", ustaSub:"Usta borib o'lchab va hisob-kitob qilib beradi.",
+    ustaBtn:"🛠 Usta chaqirish", ustaCardSub:"Telefon va manzil qoldiring — usta bog'lanadi",
+    ustaOk:"✅ Usta chaqiruvi yuborildi!",
+    outOfStock:"Tugagan", unavailable:"Vaqtincha yo'q",
+    payInfo:"To'lov uchun: +998 94 400 44 34 · @qwerty_00728 bilan bog'laning",
+    payUploadBtn:"💳 To'lov chekini yuklash", payCardSub:"Chek yuboring — tasdiqlanguncha jarayonda bo'ladi",
+    channelTitle:"Telegram kanal", igTitle:"Instagram",
     heroEye:"✨ Premium dekor materiallari", heroH:"Interyeringizga nafislik",
     heroSub:"Shift karnizlari, moldinglar, dekor panellar va fasad — bir joyda.",
     heroBtn:"Katalogni ochish", cats:"Kategoriyalar", all:"Barchasi",
@@ -75,10 +80,15 @@ const T = {
   },
   ru:{
     navHome:"Главная", navCatalog:"Каталог", navCalc:"Калькулятор", navCart:"Корзина", navProfile:"Профиль",
-    mZamer:"Вызвать замерщика", mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
-    zamerTitle:"Бесплатный замер", zamerSub:"Специалист приедет на объект и сделает точный расчёт.",
-    zamerBtn:"📐 Вызвать замерщика", zamerCardSub:"Оставьте телефон и адрес — специалист свяжется с вами",
-    zamerOk:"✅ Заявка на замер отправлена!",
+    mUsta:"Вызвать мастера", mPay:"Загрузить чек", mChannel:"Telegram канал", mIg:"Instagram",
+    mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
+    ustaTitle:"Вызов мастера", ustaSub:"Мастер приедет на объект и сделает точный расчёт.",
+    ustaBtn:"🛠 Вызвать мастера", ustaCardSub:"Оставьте телефон и адрес — мастер свяжется с вами",
+    ustaOk:"✅ Заявка на мастера отправлена!",
+    outOfStock:"Нет в наличии", unavailable:"Нет в наличии",
+    payInfo:"Для оплаты свяжитесь: +998 94 400 44 34 · @qwerty_00728",
+    payUploadBtn:"💳 Загрузить чек оплаты", payCardSub:"Отправьте чек — статус обновится после проверки",
+    channelTitle:"Telegram канал", igTitle:"Instagram",
     heroEye:"✨ Премиум декор материалы", heroH:"Элегантность\nвашему интерьеру",
     heroSub:"Потолочные плинтусы, молдинги, декор-панели и фасад — в одном месте.",
     heroBtn:"Открыть каталог", cats:"Категории", all:"Все",
@@ -307,22 +317,25 @@ function startHero(){
 function cardHtml(p, idx=0){
   const q = cart[p.id] || 0;
   const isFav = favs.includes(p.id);
+  const oos = p.stock === false;
   const delay = Math.min(idx, 10) * 28;
-  return `<div class="pc" style="animation-delay:${delay}ms">
+  return `<div class="pc${oos?" is-oos":""}" style="animation-delay:${delay}ms">
     <div class="pc-img" onclick="openSheet('${p.id}')">
       ${p.img?`<img src="${imgUrl(p.img)}" alt="${esc(p.name)}" decoding="async">`:PH}
-      ${p.tag?`<div class="pc-tag">${esc(p.tag)}</div>`:""}
+      ${oos?`<div class="pc-tag oos">${t("outOfStock")}</div>`:(p.tag?`<div class="pc-tag">${esc(p.tag)}</div>`:"")}
     </div>
     <button class="pc-fav${isFav?" on":""}" onclick="toggleFav('${p.id}',event)" aria-label="Favorite">${isFav?"❤️":"🤍"}</button>
     <div class="pc-b" onclick="openSheet('${p.id}')">
       <div class="pc-nm">${esc(p.name)}</div>
       <div class="pc-sp">${esc(specLine(p))}</div>
       <div class="pc-pr">${priceHtml(p)}</div>
-      ${q>0
-        ? `<div class="pc-qty" onclick="event.stopPropagation()">
-             <button onclick="chQty('${p.id}',-1)">−</button><span>${q}</span><button onclick="chQty('${p.id}',1)">+</button></div>`
-        : `<button class="pc-add" onclick="addCart('${p.id}',event)">
-             <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>${t("add")}</button>`}
+      ${oos
+        ? `<button class="pc-add oos" type="button" disabled>${t("unavailable")}</button>`
+        : (q>0
+          ? `<div class="pc-qty" onclick="event.stopPropagation()">
+               <button onclick="chQty('${p.id}',-1)">−</button><span>${q}</span><button onclick="chQty('${p.id}',1)">+</button></div>`
+          : `<button class="pc-add" onclick="addCart('${p.id}',event)">
+               <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>${t("add")}</button>`)}
     </div>
   </div>`;
 }
@@ -423,6 +436,10 @@ function openSheet(id){
 }
 function renderSheetFoot(p,q){
   const favOn = favs.includes(p.id);
+  if(p.stock === false){
+    return `<button class="sheet-fav-btn${favOn?" on":""}" onclick="toggleFav('${p.id}',event,true)" aria-label="Favorite">${favOn?"❤️":"🤍"}</button>
+       <button class="buy oos" type="button" disabled>${t("outOfStock")}</button>`;
+  }
   return q>0
     ? `<div class="q"><button onclick="sheetQty('${p.id}',-1)">−</button><span id="shQ">${q}</span><button onclick="sheetQty('${p.id}',1)">+</button></div>
        <button class="buy" onclick="closeSheet();go('cart')">${t("inCart")} • ${t("checkout")}</button>`
@@ -440,8 +457,8 @@ function swapImg(thumbEl,src){
 function closeSheet(){ el("sheetOv").classList.remove("on"); el("sheet").classList.remove("on"); syncBackButton(); }
 
 /* ═══════════ CART ═══════════ */
-function addCart(id,ev,fromSheet){ if(ev) ev.stopPropagation(); cart[id]=(cart[id]||0)+1; persistCart(); haptic("light");
-  toast(t("added")); refreshAll(); if(fromSheet){ const p=prod(id); el("sheetFoot").innerHTML=renderSheetFoot(p,cart[id]); } }
+function addCart(id,ev,fromSheet){ if(ev) ev.stopPropagation(); const p=prod(id); if(p && p.stock===false){ toast(t("outOfStock")); return; } cart[id]=(cart[id]||0)+1; persistCart(); haptic("light");
+  toast(t("added")); refreshAll(); if(fromSheet){ el("sheetFoot").innerHTML=renderSheetFoot(p,cart[id]); } }
 function chQty(id,d){ cart[id]=(cart[id]||0)+d; if(cart[id]<=0) delete cart[id]; persistCart(); haptic("sel"); refreshAll(); }
 function persistCart(){ store.set("cart",cart); updateBadge(); updateFloatCart(); }
 function updateBadge(){ const n=cartCount(); const b=el("cartBdg"); b.hidden=n===0; b.textContent=n>99?"99+":n; }
@@ -583,10 +600,13 @@ function renderProfile(){
         <div class="irow" onclick="showOrders()"><div class="i">📦</div><div class="t"><b>${t("myOrders")}</b><span>${orders.length} ${t("pcs")}</span></div><div class="arr">›</div></div>
       </div>
       <div class="info-card">
-        <div class="irow" onclick="openZamer()"><div class="i">📐</div><div class="t"><b>${t("zamerTitle")}</b><span>${t("zamerCardSub")}</span></div><div class="arr">›</div></div>
-        <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openUsta()"><div class="i">🛠</div><div class="t"><b>${t("ustaTitle")}</b><span>${t("ustaCardSub")}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openPayUpload()"><div class="i">💳</div><div class="t"><b>${t("mPay")}</b><span>${t("payCardSub")}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone} · ${CONTACT.payTg || "@qwerty_00728"}</span></div><div class="arr">›</div></div>
         <div class="irow"><div class="i">🕐</div><div class="t"><b>${t("hours")}</b><span>${t("hoursV")}</span></div></div>
         <div class="irow" onclick="openMap()"><div class="i">📍</div><div class="t"><b>${t("addr")}</b><span>${CONTACT.addr} · ${t("viewMap")}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openChannel()"><div class="i">📢</div><div class="t"><b>${t("channelTitle")}</b><span>${CONTACT.channelName || "@Universaldecoruzb"}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openIg()"><div class="i">📸</div><div class="t"><b>${t("igTitle")}</b><span>${CONTACT.igName || "universaldecor.uz"}</span></div><div class="arr">›</div></div>
       </div>
       <div class="info-card">
         <div class="irow" onclick="shareApp()"><div class="i">📤</div><div class="t"><b>${t("share")}</b></div><div class="arr">›</div></div>
@@ -704,11 +724,11 @@ function submitOrder(){
   hapticN("success");
 
   if(sentViaWebApp){
-    showOrderOk();
-    setTimeout(()=>{ try{ tg.close(); }catch(e){} }, 2400);
+    showOrderOk(order.id);
+    setTimeout(()=>{ try{ tg.close(); }catch(e){} }, 3500);
   } else {
     lastOrderText = buildOrderChatText(order);
-    showOrderChatFallback();
+    showOrderChatFallback(order.id);
     openOrderInBotChat();
   }
 }
@@ -720,19 +740,23 @@ function openOrderInBotChat(){
   window.open(url, "_blank");
 }
 
-function showOrderOk(){
-  el("p-checkout").innerHTML = `<div class="empty" style="padding-top:70px">
+function showOrderOk(orderId){
+  el("p-checkout").innerHTML = `<div class="empty" style="padding-top:56px">
     <div class="ic ok">✓</div>
     <h3>${t("orderOk")}</h3><p>${t("orderOkS")}</p>
-    <button class="cta" onclick="go('home')">${t("heroBtn")}</button></div>`;
+    <p style="font-size:12px;color:var(--gold);font-weight:600;margin-top:6px">${t("payInfo")}</p>
+    <button class="cta" onclick="openPayUpload('${orderId||""}')">${t("payUploadBtn")}</button>
+    <button class="cta-sec" onclick="go('home')">${t("heroBtn")}</button></div>`;
   go("checkout");
 }
 
-function showOrderChatFallback(){
-  el("p-checkout").innerHTML = `<div class="empty" style="padding-top:56px">
+function showOrderChatFallback(orderId){
+  el("p-checkout").innerHTML = `<div class="empty" style="padding-top:46px">
     <div class="ic">📩</div>
     <h3>${t("orderChatH")}</h3><p>${t("orderChatS")}</p>
+    <p style="font-size:12px;color:var(--gold);font-weight:600;margin-top:4px">${t("payInfo")}</p>
     <button class="cta" id="sendOrderChatBtn">${t("orderSendChat")}</button>
+    <button class="cta-sec" onclick="openPayUpload('${orderId||""}')">${t("payUploadBtn")}</button>
     <button class="cta-sec" id="copyOrderBtn">${t("orderCopy")}</button>
     <button class="cta-sec" onclick="go('home')" style="background:transparent;border-color:transparent">${t("heroBtn")}</button>
   </div>`;
@@ -793,37 +817,54 @@ function fallbackCopy(txt){
 }
 function openTel(){ el("callOv").classList.add("on"); syncBackButton(); }
 function closeTel(){ el("callOv").classList.remove("on"); syncBackButton(); }
-function openZamer(){
+function openPayUpload(orderId){
+  const botUser = CONTACT.tg.replace("@","");
+  const startParam = orderId ? ("pay_" + orderId) : "pay";
+  const url = "https://t.me/" + botUser + "?start=" + encodeURIComponent(startParam);
+  try{ if(tg && tg.openTelegramLink){ tg.openTelegramLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+function openChannel(){
+  const url = CONTACT.channelUrl || "https://t.me/Universaldecoruzb";
+  try{ if(tg && tg.openTelegramLink){ tg.openTelegramLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+function openIg(){
+  const url = CONTACT.igUrl || "https://instagram.com/universaldecor.uz";
+  try{ if(tg && tg.openLink){ tg.openLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+function openUsta(){
   const saved = store.get("profileInfo",{});
-  el("zamerTitle").textContent = t("zamerTitle");
-  el("zamerSub").textContent = t("zamerSub");
-  el("zNameLbl").textContent = t("coName") + " *";
-  el("zPhoneLbl").textContent = t("coPhone") + " *";
-  el("zAddrLbl").textContent = t("coAddr");
-  el("zamerSendBtn").textContent = t("zamerBtn");
-  el("zamerCloseBtn").textContent = t("close");
-  el("zName").value = saved.name || "";
-  el("zPhone").value = saved.phone || "";
-  el("zAddr").value = saved.addr || "";
-  el("zamerOv").classList.add("on");
+  el("ustaTitle").textContent = t("ustaTitle");
+  el("ustaSub").textContent = t("ustaSub");
+  el("uNameLbl").textContent = t("coName") + " *";
+  el("uPhoneLbl").textContent = t("coPhone") + " *";
+  el("uAddrLbl").textContent = t("coAddr");
+  el("ustaSendBtn").textContent = t("ustaBtn");
+  el("ustaCloseBtn").textContent = t("close");
+  el("uName").value = saved.name || "";
+  el("uPhone").value = saved.phone || "";
+  el("uAddr").value = saved.addr || "";
+  el("ustaOv").classList.add("on");
   syncBackButton();
 }
-function closeZamer(){ el("zamerOv").classList.remove("on"); syncBackButton(); }
-function submitZamer(){
-  const name = el("zName").value.trim(), phone = el("zPhone").value.trim(), addr = el("zAddr").value.trim();
-  if(!name){ toast(t("needName")); el("zName").focus(); hapticN("error"); return; }
-  if(!phone){ toast(t("needPhone")); el("zPhone").focus(); hapticN("error"); return; }
+function closeUsta(){ el("ustaOv").classList.remove("on"); syncBackButton(); }
+function submitUsta(){
+  const name = el("uName").value.trim(), phone = el("uPhone").value.trim(), addr = el("uAddr").value.trim();
+  if(!name){ toast(t("needName")); el("uName").focus(); hapticN("error"); return; }
+  if(!phone){ toast(t("needPhone")); el("uPhone").focus(); hapticN("error"); return; }
   const prev = store.get("profileInfo",{});
   store.set("profileInfo",{...prev, name, phone, addr});
-  const payload = JSON.stringify({ type:"zamer", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
+  const payload = JSON.stringify({ type:"usta", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
   const canSendData = Boolean(tg && tg.sendData && !tg.initData);
   if(canSendData){
-    try{ tg.sendData(payload); toast(t("zamerOk")); closeZamer(); hapticN("success"); return; }catch(e){}
+    try{ tg.sendData(payload); toast(t("ustaOk")); closeUsta(); hapticN("success"); return; }catch(e){}
   }
-  const msg = `#ZAMER\n👤 ${name}\n📞 ${phone}` + (addr ? `\n📍 ${addr}` : "");
+  const msg = `#USTA\n👤 ${name}\n📞 ${phone}` + (addr ? `\n📍 ${addr}` : "");
   const botUser = CONTACT.tg.replace("@","");
   const url = "https://t.me/" + botUser + "?text=" + encodeURIComponent(msg);
-  closeZamer();
+  closeUsta();
   try{ if(tg && tg.openTelegramLink){ tg.openTelegramLink(url); return; } }catch(e){}
   window.open(url, "_blank");
 }
@@ -837,6 +878,7 @@ function applyPriceOverrides(map){
     if("usd" in ov){ p.usd = ov.usd; }
     if("priceText" in ov){ p.priceText = ov.priceText; }
     if("unit" in ov && ov.unit){ p.unit = ov.unit; }
+    if("stock" in ov){ p.stock = ov.stock !== false; }
     changed = true;
   }
   return changed;
@@ -898,19 +940,19 @@ function init(){
   el("menuOv").addEventListener("click",closeMenu);
   function closeMenu(){ el("menu").classList.remove("on"); setTimeout(()=>el("menuOv").classList.remove("on"),150); }
   document.querySelectorAll(".mi").forEach(m=>m.addEventListener("click",()=>{ closeMenu();
-    const a=m.dataset.m; if(a==="zamer")openZamer(); if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
+    const a=m.dataset.m; if(a==="usta")openUsta(); if(a==="pay")openPayUpload(); if(a==="channel")openChannel(); if(a==="ig")openIg(); if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
   el("sheetOv").addEventListener("click",closeSheet);
   el("sheetX").addEventListener("click",closeSheet);
   el("callOv").addEventListener("click",closeTel);
   el("callCloseBtn").addEventListener("click",closeTel);
   el("callCopyBtn").addEventListener("click",()=>{ copyText(CONTACT.phone); closeTel(); });
-  el("zamerOv").addEventListener("click",closeZamer);
-  el("zamerCloseBtn").addEventListener("click",closeZamer);
-  el("zamerSendBtn").addEventListener("click",submitZamer);
+  el("ustaOv").addEventListener("click",closeUsta);
+  el("ustaCloseBtn").addEventListener("click",closeUsta);
+  el("ustaSendBtn").addEventListener("click",submitUsta);
 
   try{ tg.BackButton.onClick(()=>{
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
-    if(el("zamerOv").classList.contains("on")){ closeZamer(); return; }
+    if(el("ustaOv").classList.contains("on")){ closeUsta(); return; }
     if(el("callOv").classList.contains("on")){ closeTel(); return; }
     if(el("sheet").classList.contains("on")){ closeSheet(); return; }
     if(profileSub){ renderProfile(); return; }

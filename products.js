@@ -4,22 +4,27 @@ const CONTACT = {
   brand: "Universal Decor",
   phone: "+998 94 400 44 34",
   tg: "@universal_decorbot",
+  payTg: "@qwerty_00728",
+  channelUrl: "https://t.me/Universaldecoruzb",
+  channelName: "@Universaldecoruzb",
+  igUrl: "https://instagram.com/universaldecor.uz",
+  igName: "universaldecor.uz",
   geo: { lat: 41.3770856, lon: 69.3858812 },
   mapUrl: "https://maps.app.goo.gl/xVxweRoreYHAxLoS6",
   addr: "Intilish 19, Qibray tumani",
 };
 
 const CATEGORIES = [
-  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  em:"🏛️", hero:"img/hero_plintus.jpg?v=5" },
-  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  em:"✨", hero:"img/hero_molding.jpg?v=5" },
-  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   em:"🏢", hero:"img/hero_fasad.jpg?v=5" },
-  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     em:"💠", hero:"img/hero_duro.jpg?v=5" },
-  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    em:"🧩", hero:"img/hero_panel.jpg?v=5" },
-  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    em:"⬜", hero:"img/hero_penoplast.jpg?v=5" },
-  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    em:"🧱", hero:"img/hero_polistirol.jpg?v=5" },
-  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      em:"🏗️", hero:"img/hero_polibeton.jpg?v=5" },
-  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     em:"📐", hero:"img/hero_podlojka.jpg?v=5" },
-  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     em:"🔳", hero:"img/hero_penoshit.jpg?v=5" },
+  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  em:"🏛️", hero:"img/hero_plintus.jpg?v=7" },
+  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  em:"✨", hero:"img/hero_molding.jpg?v=7" },
+  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   em:"🏢", hero:"img/hero_fasad.jpg?v=7" },
+  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     em:"💠", hero:"img/hero_duro.jpg?v=7" },
+  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    em:"🧩", hero:"img/hero_panel.jpg?v=7" },
+  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    em:"⬜", hero:"img/hero_penoplast.jpg?v=7" },
+  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    em:"🧱", hero:"img/hero_polistirol.jpg?v=7" },
+  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      em:"🏗️", hero:"img/hero_polibeton.jpg?v=7" },
+  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     em:"📐", hero:"img/hero_podlojka.jpg?v=7" },
+  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     em:"🔳", hero:"img/hero_penoshit.jpg?v=7" },
 ];
 
 const S = (w, l, q) => {
@@ -29,7 +34,7 @@ const S = (w, l, q) => {
   if (q) a.push(["Upakovkada", q]);
   return a;
 };
-const IMG = id => "img/prod_" + id + ".jpg?v=6";
+const IMG = id => "img/prod_" + id + ".jpg?v=7";
 const PANEL_PRICE_NOTE = "Poliuretan o'lchamga qarab: 1.20×0.60 — 18 $ | 2.90×0.60 — 60 $ | 2.40×0.80 — 70 $ | 3.00×1.20 — 110 $";
 
 const PRODUCTS = [

@@ -157,6 +157,9 @@ a{color:inherit;text-decoration:none}
 .pc-fav.on{background:var(--red);color:#fff;animation:badgePop .3s}
 .pc-tag{position:absolute;top:8px;left:8px;z-index:3;background:var(--gold);color:#16233D;
   font-size:9.5px;font-weight:800;padding:3px 9px;border-radius:50px;letter-spacing:.03em;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.pc-tag.oos{background:var(--red);color:#fff}
+.pc.is-oos .pc-img img{opacity:.55;filter:grayscale(.35)}
+.pc-add.oos,.buy.oos{background:var(--surf2)!important;color:var(--fg-m)!important;cursor:not-allowed;opacity:.8}
 .pc-b{padding:10px 10px 11px;display:flex;flex-direction:column;flex:1;cursor:pointer;min-width:0}
 .pc-nm{font-size:13px;font-weight:700;line-height:1.25;margin-bottom:4px;min-height:32px;overflow:hidden;text-overflow:ellipsis}
 .pc-sp{font-size:10.5px;color:var(--fg-m);margin-bottom:8px;line-height:1.4}
@@ -475,7 +478,10 @@ a{color:inherit;text-decoration:none}
 <!-- Menu -->
 <div class="menu-ov" id="menuOv"></div>
 <div class="menu" id="menu">
-  <div class="mi" data-m="zamer"><span class="i">📐</span><span data-i18n="mZamer">Zamer chaqirish</span></div>
+  <div class="mi" data-m="usta"><span class="i">🛠</span><span data-i18n="mUsta">Usta chaqirish</span></div>
+  <div class="mi" data-m="pay"><span class="i">💳</span><span data-i18n="mPay">Chek yuklash</span></div>
+  <div class="mi" data-m="channel"><span class="i">📢</span><span data-i18n="mChannel">Telegram kanal</span></div>
+  <div class="mi" data-m="ig"><span class="i">📸</span><span data-i18n="mIg">Instagram</span></div>
   <div class="mi" data-m="share"><span class="i">📤</span><span data-i18n="mShare">Do'konni ulashish</span></div>
   <div class="mi" data-m="call"><span class="i">📞</span><span data-i18n="mCall">Qo'ng'iroq qilish</span></div>
   <div class="mi" data-m="map"><span class="i">📍</span><span data-i18n="mMap">Manzil (xarita)</span></div>
@@ -496,27 +502,27 @@ a{color:inherit;text-decoration:none}
   </div>
 </div>
 
-<!-- Zamer Modal -->
-<div class="cmod-ov" id="zamerOv">
+<!-- Usta Modal -->
+<div class="cmod-ov" id="ustaOv">
   <div class="cmod" style="text-align:left" onclick="event.stopPropagation()">
     <div style="text-align:center">
-      <div class="cmod-ic">📐</div>
-      <h3 id="zamerTitle">Bepul zamer chaqirish</h3>
-      <p id="zamerSub" style="font-size:12px;color:var(--fg-m);margin:4px 0 14px">O'lchovchi mutaxassis borib aniq hisob-kitob qilib beradi.</p>
+      <div class="cmod-ic">🛠</div>
+      <h3 id="ustaTitle">Usta chaqirish</h3>
+      <p id="ustaSub" style="font-size:12px;color:var(--fg-m);margin:4px 0 14px">Usta borib o'lchab va hisob-kitob qilib beradi.</p>
     </div>
-    <div class="field"><label id="zNameLbl">Ismingiz *</label><input id="zName" placeholder="Ismingiz"></div>
-    <div class="field"><label id="zPhoneLbl">Telefon raqamingiz *</label><input id="zPhone" type="tel" inputmode="tel" placeholder="+998 __ ___ __ __"></div>
-    <div class="field"><label id="zAddrLbl">Manzil / mo'ljal</label><input id="zAddr" placeholder="Tuman, ko'cha, uy"></div>
+    <div class="field"><label id="uNameLbl">Ismingiz *</label><input id="uName" placeholder="Ismingiz"></div>
+    <div class="field"><label id="uPhoneLbl">Telefon raqamingiz *</label><input id="uPhone" type="tel" inputmode="tel" placeholder="+998 __ ___ __ __"></div>
+    <div class="field"><label id="uAddrLbl">Manzil / mo'ljal</label><input id="uAddr" placeholder="Tuman, ko'cha, uy"></div>
     <div class="cmod-btns" style="margin-top:6px">
-      <button class="btn-primary" id="zamerSendBtn" type="button">📐 Zamer chaqirish</button>
-      <button class="cmod-sub" id="zamerCloseBtn" type="button" style="background:transparent">Yopish</button>
+      <button class="btn-primary" id="ustaSendBtn" type="button">🛠 Usta chaqirish</button>
+      <button class="cmod-sub" id="ustaCloseBtn" type="button" style="background:transparent">Yopish</button>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
-<script src="products.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="products.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
