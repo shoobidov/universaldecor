@@ -10,16 +10,16 @@ const CONTACT = {
 };
 
 const CATEGORIES = [
-  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  em:"🏛️", hero:"img/hero_plintus.jpg?v=3" },
-  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  em:"✨", hero:"img/hero_molding.jpg?v=3" },
-  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   em:"🏢", hero:"img/hero_fasad.jpg?v=3" },
-  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     em:"💠", hero:"img/hero_duro.jpg?v=3" },
-  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    em:"🧩", hero:"img/hero_panel.jpg?v=3" },
-  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    em:"⬜", hero:"img/hero_penoplast.jpg?v=3" },
-  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    em:"🧱", hero:"img/hero_polistirol.jpg?v=3" },
-  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      em:"🏗️", hero:"img/hero_polibeton.jpg?v=3" },
-  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     em:"📐", hero:"img/hero_podlojka.jpg?v=3" },
-  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     em:"🔳", hero:"img/hero_penoshit.jpg?v=3" },
+  { id:"plintus",    name:"Shift karnizlari",  ru:"Плинтус потолочный", icon:"cornice",  em:"🏛️", hero:"img/hero_plintus.jpg?v=5" },
+  { id:"molding",    name:"Moldinglar",         ru:"Молдинг",            icon:"molding",  em:"✨", hero:"img/hero_molding.jpg?v=5" },
+  { id:"fasad",      name:"Fasad dekor",        ru:"Фасад",              icon:"facade",   em:"🏢", hero:"img/hero_fasad.jpg?v=5" },
+  { id:"duro",       name:"Dyuropolimer",       ru:"Дюрополимер",        icon:"duro",     em:"💠", hero:"img/hero_duro.jpg?v=5" },
+  { id:"panel",      name:"Dekor panellar",     ru:"Декор панели",       icon:"panel",    em:"🧩", hero:"img/hero_panel.jpg?v=5" },
+  { id:"penoplast",  name:"Penoplast bloklar",  ru:"Пенопласт блоки",    icon:"block",    em:"⬜", hero:"img/hero_penoplast.jpg?v=5" },
+  { id:"polistirol", name:"Polistirol bloklar", ru:"Полистирол блоки",   icon:"brick",    em:"🧱", hero:"img/hero_polistirol.jpg?v=5" },
+  { id:"polibeton",  name:"Polistirol beton",   ru:"Полистирол бетон",   icon:"bag",      em:"🏗️", hero:"img/hero_polibeton.jpg?v=5" },
+  { id:"podlojka",   name:"Podlojka",           ru:"Подложка",           icon:"roll",     em:"📐", hero:"img/hero_podlojka.jpg?v=5" },
+  { id:"penoshit",   name:"Penoshit",           ru:"Пеношит",            icon:"grid",     em:"🔳", hero:"img/hero_penoshit.jpg?v=5" },
 ];
 
 const S = (w, l, q) => {
@@ -29,7 +29,7 @@ const S = (w, l, q) => {
   if (q) a.push(["Upakovkada", q]);
   return a;
 };
-const IMG = id => "img/prod_" + id + ".jpg?v=3";
+const IMG = id => "img/prod_" + id + ".jpg?v=5";
 const PANEL_PRICE_NOTE = "Poliuretan o'lchamga qarab: 1.20×0.60 — 18 $ | 2.90×0.60 — 60 $ | 2.40×0.80 — 70 $ | 3.00×1.20 — 110 $";
 
 const PRODUCTS = [
@@ -94,23 +94,23 @@ const PRODUCTS = [
   { id:"P_polur2",  cat:"panel", name:"Poliuretan 2.40 × 0.80", img:"img/panel_Klassika.jpg",      img2:"img/swatch_Klassika.jpg",      specs:[["O'lcham","2.40 × 0.80 m"],["Material","Poliuretan"],["Ustidan","Kraska bilan rang beriladi"]], usd:70,  priceText:"70 $",  price:null, unit:"dona", note:"Katta o'lchamli dekorativ panel — chiroyli, tez va oson o'rnatiladi" },
   { id:"P_polur3",  cat:"panel", name:"Poliuretan 3.00 × 1.20", img:"img/panel_Obemnye_volny.jpg", img2:"img/swatch_Obemnye_volny.jpg", specs:[["O'lcham","3.00 × 1.20 m"],["Material","Poliuretan"],["Ustidan","Kraska bilan rang beriladi"]], usd:110, priceText:"110 $", price:null, unit:"dona", note:"Maksimal keng formatli poliuretan panel — tez va choklarsiz yopishadi" },
   { id:"P_polur4",  cat:"panel", name:"Poliuretan 2.90 × 0.60", img:"img/panel_Tekstura.jpg",      img2:"img/swatch_Tekstura.jpg",      specs:[["O'lcham","2.90 × 0.60 m"],["Material","Poliuretan"],["Ustidan","Kraska bilan rang beriladi"]], usd:60,  priceText:"60 $",  price:null, unit:"dona", note:"Baland devorlar uchun uzun formatli poliuretan panel" },
-  { id:"P_skala",   cat:"panel", name:"Скала",         img:"img/panel_Skala.jpg",         img2:"img/swatch_Skala.jpg",         specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE, tag:"Hit" },
-  { id:"P_arka",    cat:"panel", name:"Арка",          img:"img/panel_Arka.jpg",          img2:"img/swatch_Arka.jpg",          specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_sayhun",  cat:"panel", name:"Сайхун",        img:"img/panel_Sayhun.jpg",        img2:"img/swatch_Sayhun.jpg",        specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_melshit", cat:"panel", name:"Мелкий щит",    img:"img/panel_Melkiy_shit.jpg",   img2:"img/swatch_Melkiy_shit.jpg",   specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_ornament",cat:"panel", name:"Орнамент",      img:"img/panel_Ornament.jpg",      img2:"img/swatch_Ornament.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_shest",   cat:"panel", name:"Шестигранник",  img:"img/panel_Shestigrannik.jpg", img2:"img/swatch_Shestigrannik.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_shahmat", cat:"panel", name:"Шахмат",        img:"img/panel_Shahmat.jpg",       img2:"img/swatch_Shahmat.jpg",       specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_melpol",  cat:"panel", name:"Мелкие полосы", img:"img/panel_Melkie_polosy.jpg", img2:"img/swatch_Melkie_polosy.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_krupol",  cat:"panel", name:"Крупные полосы",img:"img/panel_Krupnye_polosy.jpg",img2:"img/swatch_Krupnye_polosy.jpg",specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_krushit", cat:"panel", name:"Крупный щит",   img:"img/panel_Krupnyy_shit.jpg",  img2:"img/swatch_Krupnyy_shit.jpg",  specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_volny",   cat:"panel", name:"Объёмные волны",img:"img/panel_Obemnye_volny.jpg", img2:"img/swatch_Obemnye_volny.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE, tag:"Yangi" },
-  { id:"P_kletka",  cat:"panel", name:"Клетка",        img:"img/panel_Kletka.jpg",        img2:"img/swatch_Kletka.jpg",        specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_klas",    cat:"panel", name:"Классика",      img:"img/panel_Klassika.jpg",      img2:"img/swatch_Klassika.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE, tag:"Hit" },
-  { id:"P_kamen",   cat:"panel", name:"Камень",        img:"img/panel_Kamen.jpg",         img2:"img/swatch_Kamen.jpg",         specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_tekst",   cat:"panel", name:"Текстура",      img:"img/panel_Tekstura.jpg",      img2:"img/swatch_Tekstura.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_lepest",  cat:"panel", name:"Лепесток",      img:"img/panel_Lepestok.jpg",      img2:"img/swatch_Lepestok.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
-  { id:"P_klas2",   cat:"panel", name:"Классика 2",    img:"img/panel_Klassika2.jpg",     img2:"img/swatch_Klassika2.jpg",     specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], price:null, note:PANEL_PRICE_NOTE },
+  { id:"P_skala",   cat:"panel", name:"Скала",         img:"img/panel_Skala.jpg",         img2:"img/swatch_Skala.jpg",         specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE, tag:"Hit" },
+  { id:"P_arka",    cat:"panel", name:"Арка",          img:"img/panel_Arka.jpg",          img2:"img/swatch_Arka.jpg",          specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_sayhun",  cat:"panel", name:"Сайхун",        img:"img/panel_Sayhun.jpg",        img2:"img/swatch_Sayhun.jpg",        specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_melshit", cat:"panel", name:"Мелкий щит",    img:"img/panel_Melkiy_shit.jpg",   img2:"img/swatch_Melkiy_shit.jpg",   specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_ornament",cat:"panel", name:"Орнамент",      img:"img/panel_Ornament.jpg",      img2:"img/swatch_Ornament.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_shest",   cat:"panel", name:"Шестигранник",  img:"img/panel_Shestigrannik.jpg", img2:"img/swatch_Shestigrannik.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_shahmat", cat:"panel", name:"Шахмат",        img:"img/panel_Shahmat.jpg",       img2:"img/swatch_Shahmat.jpg",       specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_melpol",  cat:"panel", name:"Мелкие полосы", img:"img/panel_Melkie_polosy.jpg", img2:"img/swatch_Melkie_polosy.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_krupol",  cat:"panel", name:"Крупные полосы",img:"img/panel_Krupnye_polosy.jpg",img2:"img/swatch_Krupnye_polosy.jpg",specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_krushit", cat:"panel", name:"Крупный щит",   img:"img/panel_Krupnyy_shit.jpg",  img2:"img/swatch_Krupnyy_shit.jpg",  specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_volny",   cat:"panel", name:"Объёмные волны",img:"img/panel_Obemnye_volny.jpg", img2:"img/swatch_Obemnye_volny.jpg", specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE, tag:"Yangi" },
+  { id:"P_kletka",  cat:"panel", name:"Клетка",        img:"img/panel_Kletka.jpg",        img2:"img/swatch_Kletka.jpg",        specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_klas",    cat:"panel", name:"Классика",      img:"img/panel_Klassika.jpg",      img2:"img/swatch_Klassika.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE, tag:"Hit" },
+  { id:"P_kamen",   cat:"panel", name:"Камень",        img:"img/panel_Kamen.jpg",         img2:"img/swatch_Kamen.jpg",         specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_tekst",   cat:"panel", name:"Текстура",      img:"img/panel_Tekstura.jpg",      img2:"img/swatch_Tekstura.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_lepest",  cat:"panel", name:"Лепесток",      img:"img/panel_Lepestok.jpg",      img2:"img/swatch_Lepestok.jpg",      specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
+  { id:"P_klas2",   cat:"panel", name:"Классика 2",    img:"img/panel_Klassika2.jpg",     img2:"img/swatch_Klassika2.jpg",     specs:[["Eni","600 mm"],["Uzunligi","1200 mm"],["Qalinligi","40 mm"]], usd:18, priceText:"18 $", price:null, unit:"dona", note:PANEL_PRICE_NOTE },
 
   // ── Penoplast bloklar (Пенопласт блоки) + 125.docx narxlari ──
   { id:"PP10",   cat:"penoplast", name:"Penoplast blok — 10 plt", img:IMG("PP_block"), specs:[["Zichlik","10 plt"],["O'lcham","600 × 2000 × 1200 mm"]], usd:45,  priceText:"45 $",  price:null, unit:"dona" },

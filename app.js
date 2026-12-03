@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=3";
+const IMG_V = "?v=5";
 
 /* ---------- state ---------- */
 const store = {
@@ -269,7 +269,7 @@ function renderHome(){
         ${CATEGORIES.map((c,i)=>{
           const n = PRODUCTS.filter(p=>p.cat===c.id).length;
           return `<div class="cat-c" style="animation-delay:${i*35}ms" onclick="openCat('${c.id}')">
-            <img src="${imgUrl(c.hero)}" alt="" loading="lazy">
+            <img src="${imgUrl(c.hero)}" alt="" decoding="async">
             <div class="ov"></div><div class="ic">${catEm(c)}</div>
             <div class="txt"><div class="nm">${catName(c)}</div><div class="cnt">${n} ${t("pcs")}</div></div>
           </div>`;
@@ -304,7 +304,7 @@ function cardHtml(p, idx=0){
   const delay = Math.min(idx, 10) * 28;
   return `<div class="pc" style="animation-delay:${delay}ms">
     <div class="pc-img" onclick="openSheet('${p.id}')">
-      ${p.img?`<img src="${imgUrl(p.img)}" alt="${esc(p.name)}" loading="lazy">`:PH}
+      ${p.img?`<img src="${imgUrl(p.img)}" alt="${esc(p.name)}" decoding="async">`:PH}
       ${p.tag?`<div class="pc-tag">${esc(p.tag)}</div>`:""}
     </div>
     <button class="pc-fav${isFav?" on":""}" onclick="toggleFav('${p.id}',event)" aria-label="Favorite">${isFav?"❤️":"🤍"}</button>
