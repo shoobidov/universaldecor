@@ -475,6 +475,7 @@ a{color:inherit;text-decoration:none}
 <!-- Menu -->
 <div class="menu-ov" id="menuOv"></div>
 <div class="menu" id="menu">
+  <div class="mi" data-m="zamer"><span class="i">📐</span><span data-i18n="mZamer">Zamer chaqirish</span></div>
   <div class="mi" data-m="share"><span class="i">📤</span><span data-i18n="mShare">Do'konni ulashish</span></div>
   <div class="mi" data-m="call"><span class="i">📞</span><span data-i18n="mCall">Qo'ng'iroq qilish</span></div>
   <div class="mi" data-m="map"><span class="i">📍</span><span data-i18n="mMap">Manzil (xarita)</span></div>
@@ -495,9 +496,27 @@ a{color:inherit;text-decoration:none}
   </div>
 </div>
 
+<!-- Zamer Modal -->
+<div class="cmod-ov" id="zamerOv">
+  <div class="cmod" style="text-align:left" onclick="event.stopPropagation()">
+    <div style="text-align:center">
+      <div class="cmod-ic">📐</div>
+      <h3 id="zamerTitle">Bepul zamer chaqirish</h3>
+      <p id="zamerSub" style="font-size:12px;color:var(--fg-m);margin:4px 0 14px">O'lchovchi mutaxassis borib aniq hisob-kitob qilib beradi.</p>
+    </div>
+    <div class="field"><label id="zNameLbl">Ismingiz *</label><input id="zName" placeholder="Ismingiz"></div>
+    <div class="field"><label id="zPhoneLbl">Telefon raqamingiz *</label><input id="zPhone" type="tel" inputmode="tel" placeholder="+998 __ ___ __ __"></div>
+    <div class="field"><label id="zAddrLbl">Manzil / mo'ljal</label><input id="zAddr" placeholder="Tuman, ko'cha, uy"></div>
+    <div class="cmod-btns" style="margin-top:6px">
+      <button class="btn-primary" id="zamerSendBtn" type="button">📐 Zamer chaqirish</button>
+      <button class="cmod-sub" id="zamerCloseBtn" type="button" style="background:transparent">Yopish</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
-<script src="products.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="products.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

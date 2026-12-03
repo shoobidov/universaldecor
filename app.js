@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=5";
+const IMG_V = "?v=6";
 
 /* ---------- state ---------- */
 const store = {
@@ -31,7 +31,10 @@ const ICO = {
 const T = {
   uz:{
     navHome:"Asosiy", navCatalog:"Katalog", navCalc:"Kalkulyator", navCart:"Savat", navProfile:"Profil",
-    mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
+    mZamer:"Zamer chaqirish", mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
+    zamerTitle:"Bepul zamer chaqirish", zamerSub:"O'lchovchi mutaxassis borib aniq hisob-kitob qilib beradi.",
+    zamerBtn:"📐 Zamer chaqirish", zamerCardSub:"Telefon va manzil qoldiring — mutaxassis bog'lanadi",
+    zamerOk:"✅ Zamer so'rovingiz yuborildi!",
     heroEye:"✨ Premium dekor materiallari", heroH:"Interyeringizga nafislik",
     heroSub:"Shift karnizlari, moldinglar, dekor panellar va fasad — bir joyda.",
     heroBtn:"Katalogni ochish", cats:"Kategoriyalar", all:"Barchasi",
@@ -72,7 +75,10 @@ const T = {
   },
   ru:{
     navHome:"Главная", navCatalog:"Каталог", navCalc:"Калькулятор", navCart:"Корзина", navProfile:"Профиль",
-    mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
+    mZamer:"Вызвать замерщика", mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
+    zamerTitle:"Бесплатный замер", zamerSub:"Специалист приедет на объект и сделает точный расчёт.",
+    zamerBtn:"📐 Вызвать замерщика", zamerCardSub:"Оставьте телефон и адрес — специалист свяжется с вами",
+    zamerOk:"✅ Заявка на замер отправлена!",
     heroEye:"✨ Премиум декор материалы", heroH:"Элегантность\nвашему интерьеру",
     heroSub:"Потолочные плинтусы, молдинги, декор-панели и фасад — в одном месте.",
     heroBtn:"Открыть каталог", cats:"Категории", all:"Все",
@@ -529,7 +535,10 @@ function renderCalc(){
       <button class="btn-primary" onclick="calcPanel()">${t("calcBtn")}</button>
       <div class="calc-res" id="resPanel"></div>
     </div>
-    <div style="padding:10px 16px 20px"><p style="font-size:11.5px;color:var(--fg-m);text-align:center">${t("calcHint")}</p></div>
+    <div style="padding:12px 14px 20px">
+      <button class="btn-primary" style="margin-bottom:10px" onclick="openZamer()">${t("zamerBtn")}</button>
+      <p style="font-size:11.5px;color:var(--fg-m);text-align:center">${t("calcHint")}</p>
+    </div>
   `;
 }
 const numVal = id => parseFloat(String(el(id).value || "").replace(",", ".").trim());
@@ -574,6 +583,7 @@ function renderProfile(){
         <div class="irow" onclick="showOrders()"><div class="i">📦</div><div class="t"><b>${t("myOrders")}</b><span>${orders.length} ${t("pcs")}</span></div><div class="arr">›</div></div>
       </div>
       <div class="info-card">
+        <div class="irow" onclick="openZamer()"><div class="i">📐</div><div class="t"><b>${t("zamerTitle")}</b><span>${t("zamerCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone}</span></div><div class="arr">›</div></div>
         <div class="irow"><div class="i">🕐</div><div class="t"><b>${t("hours")}</b><span>${t("hoursV")}</span></div></div>
         <div class="irow" onclick="openMap()"><div class="i">📍</div><div class="t"><b>${t("addr")}</b><span>${CONTACT.addr} · ${t("viewMap")}</span></div><div class="arr">›</div></div>
@@ -783,6 +793,66 @@ function fallbackCopy(txt){
 }
 function openTel(){ el("callOv").classList.add("on"); syncBackButton(); }
 function closeTel(){ el("callOv").classList.remove("on"); syncBackButton(); }
+function openZamer(){
+  const saved = store.get("profileInfo",{});
+  el("zamerTitle").textContent = t("zamerTitle");
+  el("zamerSub").textContent = t("zamerSub");
+  el("zNameLbl").textContent = t("coName") + " *";
+  el("zPhoneLbl").textContent = t("coPhone") + " *";
+  el("zAddrLbl").textContent = t("coAddr");
+  el("zamerSendBtn").textContent = t("zamerBtn");
+  el("zamerCloseBtn").textContent = t("close");
+  el("zName").value = saved.name || "";
+  el("zPhone").value = saved.phone || "";
+  el("zAddr").value = saved.addr || "";
+  el("zamerOv").classList.add("on");
+  syncBackButton();
+}
+function closeZamer(){ el("zamerOv").classList.remove("on"); syncBackButton(); }
+function submitZamer(){
+  const name = el("zName").value.trim(), phone = el("zPhone").value.trim(), addr = el("zAddr").value.trim();
+  if(!name){ toast(t("needName")); el("zName").focus(); hapticN("error"); return; }
+  if(!phone){ toast(t("needPhone")); el("zPhone").focus(); hapticN("error"); return; }
+  const prev = store.get("profileInfo",{});
+  store.set("profileInfo",{...prev, name, phone, addr});
+  const payload = JSON.stringify({ type:"zamer", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
+  const canSendData = Boolean(tg && tg.sendData && !tg.initData);
+  if(canSendData){
+    try{ tg.sendData(payload); toast(t("zamerOk")); closeZamer(); hapticN("success"); return; }catch(e){}
+  }
+  const msg = `#ZAMER\n👤 ${name}\n📞 ${phone}` + (addr ? `\n📍 ${addr}` : "");
+  const botUser = CONTACT.tg.replace("@","");
+  const url = "https://t.me/" + botUser + "?text=" + encodeURIComponent(msg);
+  closeZamer();
+  try{ if(tg && tg.openTelegramLink){ tg.openTelegramLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+function applyPriceOverrides(map){
+  if(!map || typeof map !== "object") return false;
+  let changed = false;
+  for(const p of PRODUCTS){
+    const ov = map[p.id];
+    if(!ov) continue;
+    if("price" in ov){ p.price = ov.price; }
+    if("usd" in ov){ p.usd = ov.usd; }
+    if("priceText" in ov){ p.priceText = ov.priceText; }
+    if("unit" in ov && ov.unit){ p.unit = ov.unit; }
+    changed = true;
+  }
+  return changed;
+}
+function loadDynamicPrices(){
+  try{
+    fetch("prices.json?t=" + Date.now(), { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(map => {
+        if(map && applyPriceOverrides(map)){
+          refreshAll();
+          if(curTab==="home") renderHome();
+        }
+      }).catch(()=>{});
+  }catch(e){}
+}
 function openMap(){ try{ if(tg&&tg.openLink){tg.openLink(CONTACT.mapUrl);return;} }catch(e){} window.open(CONTACT.mapUrl,"_blank"); }
 function shareApp(){
   const url="https://t.me/"+CONTACT.tg.replace("@","");
@@ -819,6 +889,7 @@ function init(){
   updateBadge();
   renderHome();
   updateFloatCart();
+  loadDynamicPrices();
 
   document.querySelectorAll(".nb").forEach(n=>n.addEventListener("click",()=>go(n.dataset.tab)));
   el("themeBtn").addEventListener("click",toggleTheme);
@@ -827,15 +898,19 @@ function init(){
   el("menuOv").addEventListener("click",closeMenu);
   function closeMenu(){ el("menu").classList.remove("on"); setTimeout(()=>el("menuOv").classList.remove("on"),150); }
   document.querySelectorAll(".mi").forEach(m=>m.addEventListener("click",()=>{ closeMenu();
-    const a=m.dataset.m; if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
+    const a=m.dataset.m; if(a==="zamer")openZamer(); if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
   el("sheetOv").addEventListener("click",closeSheet);
   el("sheetX").addEventListener("click",closeSheet);
   el("callOv").addEventListener("click",closeTel);
   el("callCloseBtn").addEventListener("click",closeTel);
   el("callCopyBtn").addEventListener("click",()=>{ copyText(CONTACT.phone); closeTel(); });
+  el("zamerOv").addEventListener("click",closeZamer);
+  el("zamerCloseBtn").addEventListener("click",closeZamer);
+  el("zamerSendBtn").addEventListener("click",submitZamer);
 
   try{ tg.BackButton.onClick(()=>{
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
+    if(el("zamerOv").classList.contains("on")){ closeZamer(); return; }
     if(el("callOv").classList.contains("on")){ closeTel(); return; }
     if(el("sheet").classList.contains("on")){ closeSheet(); return; }
     if(profileSub){ renderProfile(); return; }

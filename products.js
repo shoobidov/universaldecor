@@ -29,7 +29,7 @@ const S = (w, l, q) => {
   if (q) a.push(["Upakovkada", q]);
   return a;
 };
-const IMG = id => "img/prod_" + id + ".jpg?v=5";
+const IMG = id => "img/prod_" + id + ".jpg?v=6";
 const PANEL_PRICE_NOTE = "Poliuretan o'lchamga qarab: 1.20×0.60 — 18 $ | 2.90×0.60 — 60 $ | 2.40×0.80 — 70 $ | 3.00×1.20 — 110 $";
 
 const PRODUCTS = [
