@@ -226,11 +226,32 @@ function renderProducts() {
     </div>`;
 }
 
-async function editPrice(pid, name) {
-  const val = prompt(`${name} uchun yangi narx (25000, 18$ yoki 0):`);
-  if (val === null) return;
+function openModal(html) {
+  el("modBox").innerHTML = html;
+  el("modOv").classList.add("on");
+}
+function closeModal() {
+  el("modOv").classList.remove("on");
+  el("modBox").innerHTML = "";
+}
+
+function editPrice(pid, name) {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:6px">✏️ ${esc(name)}</h3>
+    <p style="font-size:12px;color:var(--fg-m);margin-bottom:10px">Yangi narxni kiriting: <code>25000</code>, <code>18$</code> yoki <code>0</code></p>
+    <input id="mPriceVal" placeholder="Masalan: 25000" style="margin-bottom:12px">
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="savePriceModal('${esc(pid)}')">Saqlash</button>
+      <button class="btn-sm btn-err" onclick="closeModal()">Bekor</button>
+    </div>
+  `);
+}
+async function savePriceModal(pid) {
+  const val = el("mPriceVal").value.trim();
+  if (!val) return;
   try {
     const res = await api(`/api/products/${encodeURIComponent(pid)}/price`, { method: "POST", body: JSON.stringify({ raw_price: val }) });
+    closeModal();
     toast(res.sync_ok ? "✅ Saqlandi va GitHub'ga yuklandi" : "✅ Saqlandi");
     await loadProducts();
   } catch (e) { toast("❌ " + e.message); }
@@ -266,37 +287,59 @@ async function loadOrders() {
   el("app").innerHTML = `<div class="wrap">${rows}</div>`;
 }
 
-async function dispatchYandex(oid) {
-  const car = prompt("🚕 Mashina markasi va raqami (masalan: Cobalt 01A777AA):");
-  if (!car) return;
-  const link = prompt("🔗 Yandex kuzatuv silkasi (ixtiyoriy):") || "";
+function dispatchYandex(oid) {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:10px">🚕 Yandex orqali (№${esc(oid)})</h3>
+    <div class="field"><label>Mashina markasi va raqami *</label><input id="mYCar" placeholder="Cobalt 01A777AA"></div>
+    <div class="field"><label>Yandex kuzatuv silkasi</label><input id="mYLink" placeholder="https://taxi.yandex.uz/..."></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="saveYandexModal('${esc(oid)}')">Yuborish</button>
+      <button class="btn-sm btn-err" onclick="closeModal()">Bekor</button>
+    </div>
+  `);
+}
+async function saveYandexModal(oid) {
+  const car = el("mYCar").value.trim(), link = el("mYLink").value.trim();
+  if (!car) { toast("Mashina raqamini kiriting"); return; }
   try {
     await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "yandex", car, link }) });
+    closeModal();
     toast("🚕 Yandex yo'lga chiqdi!");
     await loadOrders();
   } catch (e) { toast("❌ " + e.message); }
 }
 
-async function dispatchPrivate(oid) {
+function dispatchPrivate(oid) {
   const drvs = cache.drivers || [];
-  let payload = null;
-  if (drvs.length) {
-    const listTxt = drvs.map((d, i) => `${i + 1}. ${d.name} (${d.phone}, ${d.car})`).join("\n");
-    const pick = prompt(`🚚 Haydovchi raqamini kiriting (yoki bo'sh qoldiring qo'lda yozish uchun):\n${listTxt}`);
-    if (pick === null) return;
-    const idx = parseInt(pick, 10) - 1;
-    if (!isNaN(idx) && drvs[idx]) payload = { delivery_type: "private", driver_id: drvs[idx].id };
-  }
-  if (!payload) {
-    const driver_name = prompt("👤 Haydovchi ismi:");
-    if (!driver_name) return;
-    const driver_phone = prompt("📞 Haydovchi telefoni:");
-    if (!driver_phone) return;
-    const car = prompt("🚘 Mashina markasi va raqami:") || "";
-    payload = { delivery_type: "private", driver_name, driver_phone, car };
-  }
+  const savedBtns = drvs.map(d =>
+    `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:6px;text-align:left" onclick="pickSavedDriver('${esc(oid)}',${d.id})">🚚 ${esc(d.name)} · ${esc(d.phone)} ${d.car ? "(" + esc(d.car) + ")" : ""}</button>`
+  ).join("");
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:10px">🚚 Xususiy yetkazish (№${esc(oid)})</h3>
+    ${savedBtns ? `<div style="margin-bottom:10px">${savedBtns}</div><div style="font-size:11px;color:var(--fg-m);margin-bottom:6px">Yoki qo'lda kiriting:</div>` : ""}
+    <div class="field"><label>Haydovchi ismi *</label><input id="mDName" placeholder="Ali"></div>
+    <div class="field"><label>Telefon *</label><input id="mDPhone" placeholder="+998901234567"></div>
+    <div class="field"><label>Mashina markasi / raqami</label><input id="mDCar" placeholder="Labo 01B123BB"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="savePrivateModal('${esc(oid)}')">Yuborish</button>
+      <button class="btn-sm btn-err" onclick="closeModal()">Bekor</button>
+    </div>
+  `);
+}
+async function pickSavedDriver(oid, driver_id) {
   try {
-    await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify(payload) });
+    await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "private", driver_id }) });
+    closeModal();
+    toast("🚚 Xususiy yetkazib berish yo'lga chiqdi!");
+    await loadOrders();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function savePrivateModal(oid) {
+  const driver_name = el("mDName").value.trim(), driver_phone = el("mDPhone").value.trim(), car = el("mDCar").value.trim();
+  if (!driver_name || !driver_phone) { toast("Ism va telefon kiriting"); return; }
+  try {
+    await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "private", driver_name, driver_phone, car }) });
+    closeModal();
     toast("🚚 Xususiy yetkazib berish yo'lga chiqdi!");
     await loadOrders();
   } catch (e) { toast("❌ " + e.message); }
