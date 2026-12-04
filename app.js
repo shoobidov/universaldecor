@@ -2,7 +2,8 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=14";
+const IMG_V = "?v=15";
+let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
 let USD_RATE = 0;
 let ACTIVE_PROMOS = [];
@@ -657,8 +658,12 @@ function showOrders(){
     return;
   }
   const rows = orders.slice().reverse().map(o=>`
-    <div class="info-card"><div class="irow" style="cursor:default">
-      <div class="i">📦</div><div class="t"><b>№${esc(o.id)} · ${esc(o.date)}</b><span>${o.items.length} ${t("pcs")} · ${esc(o.total||t("priceAsk"))}</span></div>
+    <div class="info-card"><div class="irow" style="cursor:default;flex-wrap:wrap">
+      <div class="i">📦</div>
+      <div class="t"><b>№${esc(o.id)} · ${esc(o.date)}</b><span>${o.items.length} ${t("pcs")} · ${esc(o.total||t("priceAsk"))}</span></div>
+      ${o.reviewedRating
+        ? `<span style="font-size:11px;font-weight:700;color:#10B981">✅ ${o.reviewedRating}⭐</span>`
+        : `<button class="cmod-sub" type="button" style="padding:6px 10px;font-size:11px;background:rgba(198,163,106,.2);color:var(--gold)" onclick="openDeliveryReview('${esc(o.id)}')">⭐ Qabul qildim</button>`}
     </div></div>`).join("");
   el("p-profile").innerHTML = hdr + `<div class="info-g">${rows}</div>`;
   syncBackButton();
@@ -977,7 +982,100 @@ function applyStoreExtra(extra){
   if(Array.isArray(extra.active_promos)){
     ACTIVE_PROMOS = extra.active_promos;
   }
+  if(extra.api_url && !STORE_API_URL){
+    STORE_API_URL = String(extra.api_url).replace(/\/+$/, "");
+  }
   return changed;
+}
+
+/* ─── Delivery Confirmation & Client Review (2-sided confirmation GUI) ─── */
+let revOrderId = "", revStarsVal = 5;
+function setRevStars(n){
+  revStarsVal = Math.max(1, Math.min(5, n));
+  const box = el("revStars");
+  if(!box) return;
+  box.innerHTML = [1,2,3,4,5].map(i =>
+    `<button type="button" onclick="setRevStars(${i})" style="font-size:28px;border:0;background:transparent;cursor:pointer;opacity:${i<=revStarsVal?1:0.28};transform:${i<=revStarsVal?"scale(1.08)":"scale(1)"};transition:.15s">⭐</button>`
+  ).join("");
+}
+function addRevTag(tag){
+  const ta = el("revTxt");
+  if(!ta) return;
+  const cur = ta.value.trim();
+  if(!cur.toLowerCase().includes(tag.toLowerCase())) ta.value = cur ? (cur + ", " + tag) : tag;
+}
+async function resolveStoreApi(){
+  if(STORE_API_URL) return STORE_API_URL;
+  try{
+    const r = await fetch("store_extra.json?t=" + Date.now(), { cache: "no-store" });
+    if(r.ok){ const ex = await r.json(); if(ex?.api_url) STORE_API_URL = String(ex.api_url).replace(/\/+$/, ""); }
+  }catch(e){}
+  return STORE_API_URL;
+}
+async function callClientApi(path, body){
+  const base = await resolveStoreApi();
+  if(!base) throw new Error("Server manzili topilmadi");
+  const r = await fetch(base + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, initData: tg ? tg.initData : "" }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+async function openDeliveryReview(oid){
+  revOrderId = String(oid || "").trim();
+  if(!revOrderId) return;
+  el("revTitle").textContent = (lang==="ru"?"Подтверждение заказа №":"Buyurtmani tasdiqlash · №") + revOrderId;
+  el("revSub").textContent = lang==="ru" ? "Получили ли вы заказ? Оцените качество и оставьте отзыв." : "Mahsulotlarni qabul qilib oldingizmi? Baho bering va fikringizni qoldiring.";
+  el("revTxt").value = "";
+  const box = el("revOrderBox");
+  box.style.display = "none";
+  setRevStars(5);
+  el("revOv").classList.add("on");
+  syncBackButton();
+  try{
+    const res = await callClientApi("/api/client/order-info", { oid: revOrderId });
+    const o = res.order;
+    if(o){
+      box.style.display = "block";
+      box.innerHTML = `<b>🧾 №${esc(o.order_id)}</b> · ${esc(o.total || "")}<br><span style="color:var(--fg-m)">${esc(o.created_at || "")}</span>` +
+        (o.client_confirmed === 1 ? `<div style="color:#10B981;font-weight:700;margin-top:4px">✅ Allaqachon tasdiqlangan (${o.client_rating}⭐)</div>` : "");
+      if(o.client_feedback) el("revTxt").value = o.client_feedback;
+      if(o.client_rating) setRevStars(o.client_rating);
+    }
+  }catch(_){}
+}
+function closeReview(){ el("revOv").classList.remove("on"); syncBackButton(); }
+async function submitClientReview(){
+  const feedback = (el("revTxt").value || "").trim();
+  if(feedback.length < 2){ toast(lang==="ru"?"Напишите короткий отзыв":"Iltimos, qisqacha fikringizni yozing"); return; }
+  const btn = el("revConfirmBtn");
+  btn.disabled = true;
+  try{
+    await callClientApi("/api/client/confirm-delivery", { oid: revOrderId, rating: revStarsVal, feedback });
+    const loc = orders.find(x => String(x.id) === revOrderId);
+    if(loc){ loc.reviewedRating = revStarsVal; loc.reviewedFeedback = feedback; store.set("orders", orders); }
+    closeReview();
+    haptic("ok");
+    toast("✅ Tasdiqlandi va bahoingiz yuborildi! Rahmat!");
+    if(profileSub === "orders") showOrders();
+  }catch(e){
+    toast("❌ " + e.message);
+  }finally{
+    btn.disabled = false;
+  }
+}
+async function submitClientIssue(){
+  const txt = (el("revTxt").value || "").trim();
+  const reason = txt || (prompt(lang==="ru"?"Опишите проблему:":"Qanday muammo bor / nima yetib kelmadi?") || "").trim();
+  if(!reason) return;
+  try{
+    await callClientApi("/api/client/report-issue", { oid: revOrderId, reason });
+    closeReview();
+    toast("📩 Xabaringiz adminga yuborildi, tez orada bog'lanamiz");
+  }catch(e){ toast("❌ " + e.message); }
 }
 
 /* ─── Wall Canvas Visualizer ─── */
@@ -1096,6 +1194,7 @@ function init(){
   el("ustaSendBtn").addEventListener("click",submitUsta);
 
   try{ tg.BackButton.onClick(()=>{
+    if(el("revOv") && el("revOv").classList.contains("on")){ closeReview(); return; }
     if(el("vizOv") && el("vizOv").classList.contains("on")){ closeViz(); return; }
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
     if(el("ustaOv").classList.contains("on")){ closeUsta(); return; }
@@ -1108,8 +1207,11 @@ function init(){
   try{ tg.onEvent("themeChanged",applyTheme); }catch(e){}
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>{ if(!theme) applyTheme(); });
 
+  const qRev = new URLSearchParams(location.search).get("review_oid");
   const h=(location.hash||"").replace("#","");
-  if(["catalog","calc","cart","profile"].includes(h)) go(h);
+  if(qRev){ setTimeout(()=>openDeliveryReview(qRev), 80); }
+  else if(h.startsWith("review=")){ setTimeout(()=>openDeliveryReview(decodeURIComponent(h.slice(7))), 80); }
+  else if(["catalog","calc","cart","profile"].includes(h)) go(h);
   else if(h.startsWith("id=")){ const pid=h.slice(3); if(prod(pid)){ go("catalog"); setTimeout(()=>openSheet(pid),60); } }
 }
 document.addEventListener("DOMContentLoaded",init);

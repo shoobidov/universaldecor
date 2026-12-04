@@ -29,6 +29,7 @@ const STATUS_META = {
   new: ["🆕 Yangi", "b-new"],
   accepted: ["✅ Qabul qilindi", "b-ok"],
   shipping: ["🚚 Yo'lda", "b-warn"],
+  pending_client: ["⏳ Mijoz kutilmoqda", "b-warn"],
   done: ["🏁 Yetkazildi", "b-ok"],
   cancelled: ["❌ Bekor", "b-err"],
 };
@@ -702,7 +703,7 @@ function toggleOrderDet(oid) {
 }
 
 function renderOrders() {
-  const filters = [["all", "Barchasi"], ["new", "🆕 Yangi"], ["accepted", "✅ Qabul"], ["shipping", "🚚 Yo'lda"], ["done", "🏁 Yetkazildi"], ["cancelled", "❌ Bekor"]];
+  const filters = [["all", "Barchasi"], ["new", "🆕 Yangi"], ["accepted", "✅ Qabul"], ["shipping", "🚚 Yo'lda"], ["pending_client", "⏳ Mijoz tasdiqi"], ["done", "🏁 Yetkazildi"], ["cancelled", "❌ Bekor"]];
   const chips = filters.map(([k, l]) => `<button class="chip${orderFilter === k ? " on" : ""}" onclick="orderFilter='${k}';renderOrders()">${l}</button>`).join("");
   const list = orderFilter === "all" ? cache.orders : cache.orders.filter(o => o.status === orderFilter);
 
@@ -712,6 +713,17 @@ function renderOrders() {
     const payBdg = o.pay_status === "approved" ? `<span class="badge b-ok">💳 To'langan</span>`
       : (o.pay_status === "pending" ? `<span class="badge b-warn">💳 Chek kutmoqda</span>`
       : (o.pay_status === "rejected" ? `<span class="badge b-err">💳 Rad</span>` : ""));
+    const cc = Number(o.client_confirmed || 0);
+    const clientBox = cc === 1
+      ? `<div style="font-size:11px;background:rgba(16,185,129,.12);color:var(--ok);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>✅ Mijoz tasdiqladi · ${"⭐".repeat(Math.max(1, o.client_rating || 5))} (${o.client_rating || 5}/5)</b>${o.client_feedback ? `<br>💬 <i>"${esc(o.client_feedback)}"</i>` : ""}</div>`
+      : (cc === -1
+        ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>⚠️ Mijoz muammo bildirdi:</b> <i>${esc(o.client_feedback || "")}</i></div>`
+        : (o.status === "pending_client" ? `<div style="font-size:11px;color:var(--warn);margin-bottom:6px">⏳ Mijoz GUI orqali tasdiqlashi kutilmoqda...</div>` : ""));
+    const finishBtn = o.status !== "done" && o.status !== "cancelled"
+      ? (cc === 1
+        ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','done')">🏁 Yakuniy tasdiqlash</button>`
+        : `<button class="btn-sm btn-navy" onclick="setOrderStatus('${esc(o.order_id)}','pending_client')">${o.status === "pending_client" ? "🔔 Qayta so'rash" : "📦 Mijozdan tasdiq so'rash"}</button>`)
+      : "";
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer;gap:6px" onclick="toggleOrderDet('${esc(o.order_id)}')">
@@ -720,11 +732,12 @@ function renderOrders() {
         </div>
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
+        ${clientBox}
         ${showDet && o.details_text ? `<div class="ord-det">${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
         <div style="display:flex;gap:5px;flex-wrap:wrap">
           ${o.status === "new" ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','accepted')">✅ Qabul</button>` : ""}
           ${o.status !== "done" && o.status !== "cancelled" ? `<button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button><button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>` : ""}
-          ${o.status === "shipping" || o.status === "accepted" ? `<button class="btn-sm btn-navy" onclick="setOrderStatus('${esc(o.order_id)}','done')">🏁 Yetkazildi</button>` : ""}
+          ${finishBtn}
           <button class="btn-sm btn-navy" onclick="openMsgModal('${esc(o.order_id)}')">💬 Xabar</button>
           ${o.status !== "cancelled" && o.status !== "done" ? `<button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌</button>` : ""}
         </div>
