@@ -1,7 +1,10 @@
 {
+  "custom_categories": [],
+  "deleted_cats": [],
   "custom_products": [],
   "edited_products": {},
   "deleted_ids": [],
   "settings": {},
-  "news": []
+  "news": [],
+  "api_url": "https://upon-arch-plasma-ext.trycloudflare.com"
 }
