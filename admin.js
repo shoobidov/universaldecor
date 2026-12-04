@@ -310,7 +310,8 @@ function renderProducts() {
   const rows = shown.map(p => {
     const inStock = p.stock !== false;
     const pTxt = typeof p.price === "number" ? fmtSum(p.price) : (typeof p.usd === "number" ? p.usd + " $" : "Kelishiladi");
-    const thumbHtml = p.img ? `<img class="thumb" src="${esc(p.img)}" alt="">` : `<div class="thumb">🏛</div>`;
+    const fb = p.img && p.img.startsWith("img/custom_") ? ` onerror="this.onerror=null;this.src='${API_BASE}/api/uploads/${esc(p.img.slice(4))}'"` : "";
+    const thumbHtml = p.img ? `<img class="thumb" src="${esc(p.img)}"${fb} alt="">` : `<div class="thumb">🏛</div>`;
     return `
       <div class="row">
         ${thumbHtml}
@@ -446,11 +447,14 @@ function renderOrders() {
   const rows = list.map(o => {
     const [stLbl, stCls] = STATUS_META[o.status] || [o.status, "b-warn"];
     const showDet = expandedOrders.has(o.order_id);
+    const payBdg = o.pay_status === "approved" ? `<span class="badge b-ok">💳 To'langan</span>`
+      : (o.pay_status === "pending" ? `<span class="badge b-warn">💳 Chek kutmoqda</span>`
+      : (o.pay_status === "rejected" ? `<span class="badge b-err">💳 Rad</span>` : ""));
     return `
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer;gap:6px" onclick="toggleOrderDet('${esc(o.order_id)}')">
           <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
-          <span class="badge ${stCls}">${stLbl}</span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">${payBdg}<span class="badge ${stCls}">${stLbl}</span></div>
         </div>
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
@@ -514,6 +518,8 @@ function zoomReceipt(url) {
 
 async function loadPayments() {
   const res = await api("/api/payments");
+  const pendingCnt = res.payments.filter(p => p.status === "pending").length;
+  updateNavBadges({ pay_pending: pendingCnt });
   const rows = res.payments.map(p => {
     const cls = p.status === "approved" ? "b-ok" : (p.status === "rejected" ? "b-err" : "b-warn");
     const lbl = p.status === "approved" ? "✅ Tasdiqlandi" : (p.status === "rejected" ? "❌ Rad etildi" : "⏳ Jarayonda");
@@ -603,6 +609,7 @@ function renderSystemTab() {
   } else if (sysSub === "stickers") {
     const stk = cache.stickers || {};
     const stickerOpts = fid => `<option value="">— O'chirilgan —</option>` + (stk.stickers || []).map(s => `<option value="${esc(s.file_id)}"${s.file_id === fid ? " selected" : ""}>#${s.slot_idx + 1} ${esc(s.emoji)}</option>`).join("");
+    const stkPreviewStrip = (stk.stickers || []).length ? `<div class="chips" style="margin-bottom:8px">${stk.stickers.map(s => `<div style="text-align:center;flex-shrink:0"><img src="${API_BASE}/api/stickers/file/${s.slot_idx}?token=${encodeURIComponent(token)}" style="width:46px;height:46px;object-fit:contain;border-radius:8px;background:var(--surf2)"><div style="font-size:10px;color:var(--fg-m)">#${s.slot_idx + 1} ${esc(s.emoji)}</div></div>`).join("")}</div>` : "";
     const stkRows = (stk.stickers || []).length ? Object.entries(STICKER_EVENT_LABELS).map(([k, lbl]) => {
       const cur = (stk.events && stk.events[k] && stk.events[k].file_id) || "";
       return `<div class="row"><span style="font-size:12px">${lbl}</span><select style="width:130px;padding:6px" onchange="mapSticker('${k}',this)">${stickerOpts(cur)}</select></div>`;
@@ -614,6 +621,7 @@ function renderSystemTab() {
           <button class="btn-sm ${stk.enabled ? "btn-ok" : "btn-err"}" onclick="toggleStickers(${!stk.enabled})">${stk.enabled ? "🟢 Yoqilgan" : "🔴 O'chirilgan"}</button>
         </div>
         <div style="display:flex;gap:6px;margin-bottom:8px"><input id="stkSetIn" value="${esc(stk.set_name || "")}" placeholder="t.me/addstickers/..."><button class="btn-sm btn-gold" onclick="loadStickerPack()">🔄 Yuklash</button></div>
+        ${stkPreviewStrip}
         ${stkRows}
       </div>`;
   } else if (sysSub === "store") {

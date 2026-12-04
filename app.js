@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=11";
+const IMG_V = "?v=13";
 let STORE_NEWS = [];
 
 /* ---------- state ---------- */
@@ -154,7 +154,7 @@ const CAT_DESC = {
   penoshit:{uz:"Devor va shift uchun yengil penoshit qoplama. Oson kesiladi va o'rnatiladi, qo'shimcha izolyatsiya beradi.",
             ru:"Лёгкое покрытие пеношит для стен и потолка. Легко режется и монтируется, даёт дополнительную изоляцию."},
 };
-const prodDesc = p => (CAT_DESC[p.cat] ? CAT_DESC[p.cat][lang] : "");
+const prodDesc = p => (p.desc ? p.desc : (CAT_DESC[p.cat] ? CAT_DESC[p.cat][lang] : ""));
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
