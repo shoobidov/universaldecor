@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=16";
+const IMG_V = "?v=17";
 let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
@@ -576,55 +576,232 @@ function toggleFav(id,ev,fromSheet){ if(ev) ev.stopPropagation();
   if(fromSheet && sheetProduct){ el("sheetFoot").innerHTML=renderSheetFoot(sheetProduct,cart[id]||0); }
 }
 
-/* ═══════════ CALCULATOR ═══════════ */
+/* ═══════════ PRO DECORATOR CALCULATOR ═══════════ */
+let calcMode = "plintus"; // plintus | panel | reyka | glue
+const numVal = id => parseFloat(String((el(id) && el(id).value) || "").replace(",", ".").trim());
+
+function calcProdOptionsHtml(cats){
+  const list = PRODUCTS.filter(p => !isProdOos(p) && (!cats.length || cats.includes(p.cat)));
+  return `<option value="">— Mahsulot tanlash (ixtiyoriy narx hisobi) —</option>` +
+    list.slice(0, 60).map(p => {
+      const pTxt = typeof p.price==="number" ? fmtSum(p.price) : (typeof p.usd==="number" ? p.usd+" $" : (p.priceText||"Kelishiladi"));
+      return `<option value="${esc(p.id)}">${esc(p.name)} (${esc(pTxt)})</option>`;
+    }).join("");
+}
+
+function addCalcQtyToCart(pid, qty){
+  const p = prod(pid); if(!p) return;
+  if(isProdOos(p)){ toast(t("outOfStock")); return; }
+  const qAdd = Math.max(1, Math.round(qty));
+  if(typeof p.stock_qty === "number" && (cart[pid]||0) + qAdd > p.stock_qty){
+    toast(`⚠️ Omborda faqat ${p.stock_qty} ta bor`); return;
+  }
+  cart[pid] = (cart[pid]||0) + qAdd;
+  persistCart(); haptic("ok"); refreshAll();
+  toast(`🛒 ${qAdd} dona savatga qo'shildi!`);
+}
+
+function renderCalcResultBox(boxId, { bigVal, unitLbl, hintLines, pid, qty, catId, catBtnLbl }){
+  const p = pid ? prod(pid) : null;
+  let priceLine = "";
+  let quoteText = `🏛 Universal Decor Smeta\n📦 Kerakli miqdor: ${bigVal} ${unitLbl}\n${hintLines.join("\n")}`;
+  if(p){
+    let totStr = "";
+    if(typeof p.price==="number") totStr = fmtSum(p.price * qty);
+    else if(typeof p.usd==="number"){
+      const usdTot = Number((p.usd * qty).toFixed(2));
+      totStr = fmtUsd(usdTot) + (USD_RATE>0 ? ` (~${fmtSum(usdTot * USD_RATE)})` : "");
+    } else totStr = t("priceAsk");
+    priceLine = `<div style="margin-top:8px;padding:7px 10px;background:rgba(198,163,106,.18);border-radius:10px;font-size:12.5px;color:var(--gold2);font-weight:700">💰 Taxminiy smeta (${esc(p.name)}): ${esc(totStr)}</div>`;
+    quoteText += `\n🏷 Mahsulot: ${p.name}\n💰 Smeta: ${totStr}`;
+  }
+  window._lastCalcQuote = quoteText;
+  const addBtn = p ? `<button class="calc-go" type="button" onclick="addCalcQtyToCart('${esc(p.id)}',${qty})">🛒 Savatga (${qty})</button>` : "";
+  const box = el(boxId);
+  box.innerHTML = `
+    <div class="big">${esc(bigVal)}</div>
+    <div class="lbl">${esc(unitLbl)}</div>
+    <div class="hint">${hintLines.map(esc).join(" · ")}</div>
+    ${priceLine}
+    <div class="calc-acts">
+      ${addBtn}
+      <button class="calc-go" type="button" style="background:rgba(255,255,255,.14);color:#fff" onclick="copyText(window._lastCalcQuote||'')">📋 Nusxa</button>
+      <button class="calc-go" type="button" style="background:rgba(255,255,255,.14);color:#fff" onclick="openCat('${esc(catId)}')">${esc(catBtnLbl)}</button>
+    </div>`;
+  box.classList.add("on");
+}
+
 function renderCalc(){
+  const modeTabs = [
+    ["plintus", "📐 Plintus / Molding"],
+    ["panel", "🧱 3D Panel / Polibeton"],
+    ["reyka", "🪵 Reyka (WPC/MDF)"],
+    ["glue", "🧴 Kley / Podlojka"],
+  ].map(([k, l]) => `<button class="calc-tab${calcMode===k?" on":""}" type="button" onclick="calcMode='${k}';renderCalc()">${l}</button>`).join("");
+
+  let cardHtmlBlock = "";
+  if(calcMode === "plintus"){
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>${t("calcPlintusT")}</h3><div class="sub">${lang==="ru"?"Учитывает вычет проемов, длину профиля и расход клея":"Eshik o'rni ayriladi, profil uzunligi va kley sarfi qo'shib hisoblanadi"}</div>
+        <div class="field-row">
+          <div class="field"><label>${t("roomL")}</label><input type="text" inputmode="decimal" id="rL" placeholder="5"></div>
+          <div class="field"><label>${t("roomW")}</label><input type="text" inputmode="decimal" id="rW" placeholder="4"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>${lang==="ru"?"Вычет дверей (м)":"Eshiklar eni (m, jami)"}</label><input type="text" inputmode="decimal" id="rDoor" value="0.9"></div>
+          <div class="field"><label>${t("profLen")}</label><select id="pLen"><option value="2">2.0 m</option><option value="2.4">2.4 m</option><option value="2.9">2.9 m</option><option value="3">3.0 m</option></select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rsv" value="10"></div>
+          <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot (narx smeta)"}</label><select id="cProdP">${calcProdOptionsHtml(["plintus","molding","duro"])}</select></div>
+        </div>
+        <button class="btn-primary" onclick="calcPlintus()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resP"></div>
+      </div>`;
+  } else if(calcMode === "panel"){
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>${t("calcPanelT")}</h3><div class="sub">${lang==="ru"?"Подходит для 3D панелей, полибетона и фасада":"3D panel, polibeton va fasad panellari o'lchami bo'yicha aniq hisob"}</div>
+        <div class="field-row">
+          <div class="field"><label>${t("wallW")}</label><input type="text" inputmode="decimal" id="wW" placeholder="4"></div>
+          <div class="field"><label>${t("wallH")}</label><input type="text" inputmode="decimal" id="wH" placeholder="2.8"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>${lang==="ru"?"Вычет окна/двери (м²)":"Oyna/eshik ayrish (m²)"}</label><input type="text" inputmode="decimal" id="wDed" value="0"></div>
+          <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rsv2" value="10"></div>
+        </div>
+        <div class="field"><label>${lang==="ru"?"Размер листа / панели":"Panel / list o'lchami"}</label>
+          <select id="wPreset" onchange="el('wCustBox').style.display=this.value==='custom'?'flex':'none'">
+            <option value="0.6x1.2">60 × 120 sm (0.72 m² · standart)</option>
+            <option value="0.6x0.6">60 × 60 sm (0.36 m²)</option>
+            <option value="0.5x0.5">50 × 50 sm (0.25 m² · gips)</option>
+            <option value="1.2x2.8">120 × 280 sm (3.36 m² · Polibeton / Mramor)</option>
+            <option value="custom">${lang==="ru"?"Свой размер (см)":"Boshqa o'lcham kiritish (sm)"}</option>
+          </select>
+        </div>
+        <div class="field-row" id="wCustBox" style="display:none">
+          <div class="field"><label>Eni (sm)</label><input type="text" inputmode="decimal" id="wCw" value="60"></div>
+          <div class="field"><label>Bo'yi (sm)</label><input type="text" inputmode="decimal" id="wCh" value="120"></div>
+        </div>
+        <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot tanlash (smeta)"}</label><select id="cProdW">${calcProdOptionsHtml(["panel","polibeton","fasad","duro"])}</select></div>
+        <button class="btn-primary" onclick="calcPanel()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resPanel"></div>
+      </div>`;
+  } else if(calcMode === "reyka"){
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>🪵 ${lang==="ru"?"Калькулятор реек (WPC / МДФ)":"Reyka (WPC / MDF) hisoblagich"}</h3>
+        <div class="sub">${lang==="ru"?"Точное количество реек по ширине стены и шагу":"Devor eni, reyka kengligi va orasidagi qadam bo'yicha aniq hisob"}</div>
+        <div class="field-row">
+          <div class="field"><label>Devor eni (sm)</label><input type="text" inputmode="decimal" id="rkW" placeholder="320"></div>
+          <div class="field"><label>Devor balandligi (sm)</label><input type="text" inputmode="decimal" id="rkH" value="280"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>1 ta reyka eni (sm)</label><input type="text" inputmode="decimal" id="rkRw" value="12"></div>
+          <div class="field"><label>Orasidagi bo'shliq (sm)</label><input type="text" inputmode="decimal" id="rkGap" value="0"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Reyka uzunligi (sm)</label><input type="text" inputmode="decimal" id="rkLen" value="290"></div>
+          <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rkRsv" value="5"></div>
+        </div>
+        <div class="field"><label>Mahsulot tanlash (ixtiyoriy)</label><select id="cProdR">${calcProdOptionsHtml(["panel","polistirol","duro"])}</select></div>
+        <button class="btn-primary" onclick="calcReyka()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resReyka"></div>
+      </div>`;
+  } else {
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>🧴 ${lang==="ru"?"Расход клея и подложки":"Kley (yelim) va podlojka sarfi"}</h3>
+        <div class="sub">${lang==="ru"?"1 баллон клея ≈ 8 м² панелей или 12 м плинтуса":"1 dona kley ≈ 8 m² panelga yoki 12 m plintusga yetadi"}</div>
+        <div class="field-row">
+          <div class="field"><label>Panel / Podlojka maydoni (m²)</label><input type="text" inputmode="decimal" id="gArea" placeholder="18"></div>
+          <div class="field"><label>Plintus / Molding (metr)</label><input type="text" inputmode="decimal" id="gMeters" placeholder="24"></div>
+        </div>
+        <div class="field"><label>Kley yoki Podlojka mahsuloti</label><select id="cProdG">${calcProdOptionsHtml(["penokley","podlojka"])}</select></div>
+        <button class="btn-primary" onclick="calcGlue()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resGlue"></div>
+      </div>`;
+  }
+
   el("p-calc").innerHTML = `
     <div class="calc-intro"><h2 class="serif">${t("calcH")}</h2><p>${t("calcSub")}</p></div>
-    <div class="calc-card">
-      <h3>${t("calcPlintusT")}</h3><div class="sub">${t("calcPlintusS")}</div>
-      <div class="field-row">
-        <div class="field"><label>${t("roomL")}</label><input type="text" inputmode="decimal" id="rL" placeholder="5"></div>
-        <div class="field"><label>${t("roomW")}</label><input type="text" inputmode="decimal" id="rW" placeholder="4"></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label>${t("profLen")}</label><input type="text" inputmode="decimal" id="pLen" value="2"></div>
-        <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rsv" value="10"></div>
-      </div>
-      <button class="btn-primary" onclick="calcPlintus()">${t("calcBtn")}</button>
-      <div class="calc-res" id="resP"></div>
-    </div>
-    <div class="calc-card">
-      <h3>${t("calcPanelT")}</h3><div class="sub">${t("calcPanelS")}</div>
-      <div class="field-row">
-        <div class="field"><label>${t("wallW")}</label><input type="text" inputmode="decimal" id="wW" placeholder="4"></div>
-        <div class="field"><label>${t("wallH")}</label><input type="text" inputmode="decimal" id="wH" placeholder="2.8"></div>
-      </div>
-      <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rsv2" value="10"></div>
-      <button class="btn-primary" onclick="calcPanel()">${t("calcBtn")}</button>
-      <div class="calc-res" id="resPanel"></div>
-    </div>
+    <div class="calc-tabs">${modeTabs}</div>
+    ${cardHtmlBlock}
     <div style="padding:12px 14px 20px">
       <button class="btn-primary" style="margin-bottom:10px" onclick="openZamer()">${t("zamerBtn")}</button>
       <p style="font-size:11.5px;color:var(--fg-m);text-align:center">${t("calcHint")}</p>
-    </div>
-  `;
+    </div>`;
 }
-const numVal = id => parseFloat(String(el(id).value || "").replace(",", ".").trim());
+
 function calcPlintus(){
-  const L=numVal("rL"), W=numVal("rW"), PL=numVal("pLen")||2, R=Math.max(0,numVal("rsv")||0);
+  const L=numVal("rL"), W=numVal("rW"), D=Math.max(0,numVal("rDoor")||0), PL=numVal("pLen")||2, R=Math.max(0,numVal("rsv")||0);
   if(!(L>0 && W>0 && PL>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
-  const perim = 2*(L+W); const need = Math.ceil(perim*(1+R/100)/PL);
+  const perim = Math.max(0.5, 2*(L+W) - D);
+  const needMeters = perim*(1+R/100);
+  const need = Math.ceil(needMeters/PL);
+  const glueTubes = Math.max(1, Math.ceil(needMeters/12));
   haptic("light");
-  el("resP").innerHTML = `<div class="big">${need}</div><div class="lbl">${t("calcResUnit")} (${PL} m)</div><div class="hint">${t("calcPerim")}: ${perim.toFixed(1)} m · +${R}%</div><button class="calc-go" onclick="openCat('plintus')">${t("calcGoPlintus")}</button>`;
-  el("resP").classList.add("on");
+  renderCalcResultBox("resP", {
+    bigVal: String(need),
+    unitLbl: `${t("calcResUnit")} (${PL} m)`,
+    hintLines: [`Perimetr: ${perim.toFixed(1)} m`, `Eshik ayrildi: ${D} m`, `+${R}% zaxira`, `🧴 Kley ≈ ${glueTubes} ta`],
+    pid: el("cProdP")?.value || "", qty: need, catId: "plintus", catBtnLbl: t("calcGoPlintus"),
+  });
 }
+
 function calcPanel(){
-  const W=numVal("wW"), H=numVal("wH"), R=Math.max(0,numVal("rsv2")||0);
+  const W=numVal("wW"), H=numVal("wH"), DED=Math.max(0,numVal("wDed")||0), R=Math.max(0,numVal("rsv2")||0);
   if(!(W>0 && H>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
-  const area=W*H; const panelArea=0.6*1.2; const need=Math.ceil(area*(1+R/100)/panelArea);
+  const area = Math.max(0.1, W*H - DED);
+  const pv = el("wPreset")?.value || "0.6x1.2";
+  let pW=0.6, pH=1.2;
+  if(pv==="custom"){ pW=(numVal("wCw")||60)/100; pH=(numVal("wCh")||120)/100; }
+  else { const sp=pv.split("x"); pW=parseFloat(sp[0]); pH=parseFloat(sp[1]); }
+  const panelArea = Math.max(0.05, pW*pH);
+  const need = Math.ceil(area*(1+R/100)/panelArea);
+  const glueTubes = Math.max(1, Math.ceil(area/8));
   haptic("light");
-  el("resPanel").innerHTML = `<div class="big">${need}</div><div class="lbl">${t("panelUnit")}</div><div class="hint">${area.toFixed(1)} m² · +${R}%</div><button class="calc-go" onclick="openCat('panel')">${t("calcGoPanel")}</button>`;
-  el("resPanel").classList.add("on");
+  renderCalcResultBox("resPanel", {
+    bigVal: String(need),
+    unitLbl: t("panelUnit"),
+    hintLines: [`Sof maydon: ${area.toFixed(1)} m²`, `1 dona: ${panelArea.toFixed(2)} m²`, `+${R}% zaxira`, `🧴 Kley ≈ ${glueTubes} ta`],
+    pid: el("cProdW")?.value || "", qty: need, catId: "panel", catBtnLbl: t("calcGoPanel"),
+  });
+}
+
+function calcReyka(){
+  const W=numVal("rkW"), H=numVal("rkH"), rw=numVal("rkRw"), gap=Math.max(0,numVal("rkGap")||0), rlen=numVal("rkLen")||290, rsv=Math.max(0,numVal("rkRsv")||0);
+  if(!(W>0 && H>0 && rw>0 && rlen>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
+  const cols = Math.ceil(W / (rw + gap));
+  const totalLen = cols * H * (1 + rsv/100);
+  const need = Math.ceil(totalLen / rlen);
+  const glueTubes = Math.max(1, Math.ceil((W*H/10000)/7));
+  haptic("light");
+  renderCalcResultBox("resReyka", {
+    bigVal: String(need),
+    unitLbl: `dona reyka (${rlen} sm)`,
+    hintLines: [`Qatorlar: ${cols} ta`, `Jami uzunlik: ${(totalLen/100).toFixed(1)} m`, `🧴 Kley ≈ ${glueTubes} ta`],
+    pid: el("cProdR")?.value || "", qty: need, catId: "panel", catBtnLbl: "Panellar va Reykalar →",
+  });
+}
+
+function calcGlue(){
+  const A=Math.max(0,numVal("gArea")||0), M=Math.max(0,numVal("gMeters")||0);
+  if(!(A>0 || M>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
+  const glueCnt = Math.max(1, Math.ceil(A/8 + M/12));
+  const podRolls = A>0 ? Math.ceil(A/20) : 0;
+  const pid = el("cProdG")?.value || "";
+  const p = pid ? prod(pid) : null;
+  const isPod = p && p.cat === "podlojka";
+  const mainQty = isPod && podRolls>0 ? podRolls : glueCnt;
+  haptic("light");
+  renderCalcResultBox("resGlue", {
+    bigVal: String(mainQty),
+    unitLbl: isPod ? "rulon (o'ram)" : "dona yelim (kley)",
+    hintLines: [`Kley kerak: ~${glueCnt} dona`, podRolls ? `Podlojka (20m²): ~${podRolls} rulon` : "Molding/Panel yelimi"],
+    pid, qty: mainQty, catId: isPod ? "podlojka" : "penokley", catBtnLbl: "Yelim & Podlojka →",
+  });
 }
 
 /* ═══════════ PROFILE ═══════════ */

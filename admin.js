@@ -7,7 +7,8 @@ if (params.get("api")) localStorage.setItem("ud_api_base", API_BASE);
 let token = localStorage.getItem("ud_admin_token") || "";
 let adminInfo = JSON.parse(localStorage.getItem("ud_admin_info") || "null");
 let curTab = "stats";
-let sysSub = "team"; // team | drivers | stickers | promos | store | topics
+let statsSub = "sales"; // sales | kpi | reviews
+let sysSub = "team"; // team | store | promos | topics
 let statPeriod = "month"; // today | week | month | year | custom
 let statFrom = "";
 let statTo = "";
@@ -17,14 +18,16 @@ let prodFilter = "all";
 let prodLimit = 40;
 let orderFilter = "all";
 let expandedOrders = new Set();
-let cache = { stats: null, analytics: null, products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
+let admCalcMode = "plintus";
+let cache = { stats: null, analytics: null, staffKpi: [], staffAccounts: [], products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
 let pendingImg = null;
 
 const el = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtSum = n => Math.round(n || 0).toLocaleString("ru-RU").replace(/[\s\u00A0,]+/g, " ") + " so'm";
+const isOwner = () => !adminInfo || (adminInfo.role || "owner") === "owner";
 
-const TAB_TITLES = { stats: "Boshqaruv", products: "Mahsulotlar", orders: "Zakazlar", payments: "To'lov cheklari", depts: "Tizim sozlamalari" };
+const TAB_TITLES = { stats: "Nazorat", products: "Katalog", orders: "Zakazlar", payments: "To'lov cheklari", depts: "Tizim", calc: "Kalkulyator" };
 const STATUS_META = {
   new: ["🆕 Yangi", "b-new"],
   accepted: ["✅ Qabul qilindi", "b-ok"],
@@ -195,6 +198,7 @@ async function doLogin() {
 
 function logout() {
   token = ""; adminInfo = null;
+  curTab = "stats"; statsSub = "sales";
   localStorage.removeItem("ud_admin_token");
   localStorage.removeItem("ud_admin_info");
   renderLogin();
@@ -209,11 +213,28 @@ function updateNavBadges(stats) {
   }
 }
 
+function renderRoleNav() {
+  const nav = el("bnav");
+  if (!nav) return;
+  const tabs = isOwner()
+    ? [["stats", "📊", "Nazorat"], ["products", "📦", "Katalog"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["depts", "⚙️", "Tizim"]]
+    : [["stats", "📊", "KPI"], ["products", "📣", "Reklama"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["calc", "🧮", "Hisob"]];
+  nav.innerHTML = tabs.map(([t, ic, lbl]) => `
+    <button class="nb${curTab === t ? " on" : ""}" data-t="${t}" onclick="goTab('${t}')">
+      <i>${ic}</i><span>${lbl}</span>
+      ${t === "orders" ? `<span class="nb-bdg" id="bdgOrd" style="display:none">0</span>` : ""}
+      ${t === "payments" ? `<span class="nb-bdg" id="bdgPay" style="display:none">0</span>` : ""}
+    </button>`).join("");
+}
+
 function enterPanel() {
+  renderRoleNav();
   el("bnav").style.display = "flex";
   el("logoutBtn").style.display = "block";
   el("refreshBtn").style.display = "block";
-  el("hdrSub").textContent = adminInfo ? ("👤 " + adminInfo.username) : "Admin";
+  const uName = adminInfo ? (adminInfo.full_name || adminInfo.username) : "Admin";
+  el("hdrSub").textContent = isOwner() ? `👑 Bosh Admin · ${uName}` : `👤 Hodim · ${uName}`;
+  if (!isOwner() && curTab === "depts") curTab = "stats";
   if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 30000);
   goTab(curTab);
 }
@@ -235,9 +256,10 @@ async function silentAutoRefresh() {
 }
 
 async function goTab(tab) {
+  if (!isOwner() && tab === "depts") tab = "stats";
   curTab = tab;
   syncAdminBackBtn();
-  el("hdrTitle").textContent = TAB_TITLES[tab] || "Admin";
+  el("hdrTitle").textContent = isOwner() ? (TAB_TITLES[tab] || "Admin") : ({ stats: "Mening KPI", products: "Katalog & Reklama", orders: "Zakazlar", payments: "Cheklar", calc: "Kalkulyator" }[tab] || "Hodim");
   document.querySelectorAll(".nb").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   el("app").innerHTML = `<div class="wrap"><div class="card" style="text-align:center;color:var(--fg-m);padding:28px">Yuklanmoqda...</div></div>`;
   try {
@@ -246,6 +268,7 @@ async function goTab(tab) {
     if (tab === "orders") await loadOrders();
     if (tab === "payments") await loadPayments();
     if (tab === "depts") await loadDepts();
+    if (tab === "calc") await loadCalcTab();
   } catch (e) {
     el("app").innerHTML = `<div class="wrap"><div class="card" style="color:var(--err)">❌ ${esc(e.message)}</div></div>`;
   }
@@ -318,14 +341,103 @@ function buildDonutSvg(slices, centerMain, centerSub, centerCls) {
 }
 
 async function loadStats() {
-  const [sRes, nRes] = await Promise.all([api("/api/stats?" + statQuery()), api("/api/news")]);
+  const reqs = [api("/api/stats?" + statQuery()), api("/api/news")];
+  if (isOwner() && statsSub === "reviews") reqs.push(api("/api/orders"));
+  const [sRes, nRes, oRes] = await Promise.all(reqs);
   const s = sRes.stats;
   const an = sRes.analytics || {};
   cache.stats = s;
   cache.analytics = an;
+  cache.staffKpi = sRes.staff_kpi || [];
   if (sRes.categories) cache.categories = sRes.categories;
   cache.news = nRes.news || [];
+  if (oRes?.orders) cache.orders = oRes.orders;
   updateNavBadges(s);
+
+  if (!isOwner()) {
+    renderStaffDashboard();
+    return;
+  }
+
+  const segHtml = `
+    <div class="seg">
+      <button class="${statsSub === "sales" ? "on" : ""}" onclick="statsSub='sales';loadStats()">📈 Sotuv</button>
+      <button class="${statsSub === "kpi" ? "on" : ""}" onclick="statsSub='kpi';loadStats()">👥 Hodimlar KPI</button>
+      <button class="${statsSub === "reviews" ? "on" : ""}" onclick="statsSub='reviews';loadStats()">⭐ Sharh & Yangilik</button>
+    </div>`;
+
+  if (statsSub === "kpi") {
+    const periodBtns = [["today", "Bugun"], ["week", "7 kun"], ["month", "30 kun"], ["year", "1 Yil"]].map(([k, l]) =>
+      `<button class="chip${statPeriod === k ? " on" : ""}" onclick="setStatPeriod('${k}')">${l}</button>`
+    ).join("");
+    const rows = (cache.staffKpi || []).map((k, idx) => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div>
+            <b>${idx === 0 ? "🏆 " : "👤 "}${esc(k.full_name)}</b>
+            <div style="font-size:11px;color:var(--fg-m)">@${esc(k.username)} · ${esc(k.dept_name)}</div>
+          </div>
+          <span class="badge ${k.role === "owner" ? "b-warn" : (k.active ? "b-ok" : "b-err")}">${k.role === "owner" ? "👑 Admin" : (k.active ? "Faol hodim" : "Bloklangan")}</span>
+        </div>
+        <div class="grid2" style="margin-bottom:0">
+          <div style="background:var(--surf2);padding:8px 10px;border-radius:10px;font-size:11.5px">
+            <div style="color:var(--fg-m)">Bugun (1 kunda)</div>
+            <b>${k.orders_today} zakaz · ${k.pays_today} chek</b>
+            <div style="color:var(--gold);font-weight:700">${fmtSum(k.uzs_today)}${k.usd_today ? " + " + k.usd_today + " $" : ""}</div>
+          </div>
+          <div style="background:var(--surf2);padding:8px 10px;border-radius:10px;font-size:11.5px">
+            <div style="color:var(--fg-m)">Tanlangan davr</div>
+            <b>${k.orders_period} zakaz (${k.done_period} yetkazildi)</b>
+            <div style="color:var(--ok);font-weight:700">${fmtSum(k.equiv_period)}${k.avg_rating ? " · ⭐" + k.avg_rating : ""}</div>
+          </div>
+        </div>
+      </div>`).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Hozircha hodimlar faolligi yo'q</div>`;
+    el("app").innerHTML = `
+      <div class="wrap">
+        ${segHtml}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+          <div class="chips" style="margin-bottom:0">${periodBtns}</div>
+          <button class="btn-sm btn-gold" style="white-space:nowrap" onclick="openNewStaffModal()">➕ Hodim ochish</button>
+        </div>
+        ${rows}
+      </div>`;
+    return;
+  }
+
+  if (statsSub === "reviews") {
+    const revOrders = (cache.orders || []).filter(o => Number(o.client_confirmed) === 1);
+    const revHtml = revOrders.map(o => `
+      <div class="row" style="align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:700">${"⭐".repeat(Math.max(1, o.client_rating || 5))} №${esc(o.order_id)} · ${esc(o.customer_name)}</div>
+          <div style="font-size:12px;color:var(--fg-m);margin:2px 0">"${esc(o.client_feedback || "Fikr yozilmagan")}"</div>
+          <div style="font-size:10px;color:var(--fg-m)">${o.handled_by ? "Mas'ul: @" + esc(o.handled_by) + " · " : ""}${esc(o.client_confirmed_at || o.created_at)}</div>
+        </div>
+        <button class="btn-sm ${o.review_published ? "btn-ok" : "btn-gold"}" onclick="toggleReviewPublish('${esc(o.order_id)}',${!o.review_published})">${o.review_published ? "📢 Do'konda" : "Chop etish"}</button>
+      </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hali tasdiqlangan sharhlar yo'q</div>`;
+    const newsHtml = cache.news.map(n => `
+      <div class="row" style="align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:13px">✨ ${esc(n.title)}</div>
+          <div style="font-size:12px;color:var(--fg-m)">${esc(n.body)}</div>
+          <div style="font-size:10px;color:var(--fg-m);margin-top:2px">📅 ${esc(n.created_at)} · 📢 ${n.sent_count || 0} mijoz</div>
+        </div>
+        <button class="btn-sm btn-err" onclick="delNews(${n.id})">🗑</button>
+      </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha yangiliklar yo'q</div>`;
+    el("app").innerHTML = `
+      <div class="wrap">
+        ${segHtml}
+        <div class="card"><b style="display:block;margin-bottom:8px">⭐ Mijozlar fikrlari (${revOrders.length})</b>${revHtml}</div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <b>📰 Yangiliklar va Aksiyalar (Hodimlar reklamasi uchun)</b>
+            <button class="btn-sm btn-gold" onclick="openNewsModal()">➕ Joylash</button>
+          </div>
+          ${newsHtml}
+        </div>
+      </div>`;
+    return;
+  }
 
   const gPct = Number(an.growth_pct || 0);
   const gCls = gPct > 0 ? "gr-up" : (gPct < 0 ? "gr-dn" : "gr-fl");
@@ -372,30 +484,19 @@ async function loadStats() {
       an.top_products.map((tp, idx) => `<div class="row" style="padding:5px 0"><span style="font-size:12px">${idx + 1}. ${esc(tp.name)}</span><span style="font-size:12px;font-weight:700;color:var(--gold)">${tp.qty} dona</span></div>`).join("") +
       `</div>` : "";
 
-  const newsHtml = cache.news.map(n => `
-    <div class="row" style="align-items:flex-start">
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px">✨ ${esc(n.title)}</div>
-        <div style="font-size:12px;color:var(--fg-m)">${esc(n.body)}</div>
-        <div style="font-size:10px;color:var(--fg-m);margin-top:2px">📅 ${esc(n.created_at)} · 📢 ${n.sent_count || 0} mijoz</div>
-      </div>
-      <button class="btn-sm btn-err" onclick="delNews(${n.id})">🗑</button>
-    </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha yangiliklar yo'q</div>`;
-
   el("app").innerHTML = `
     <div class="wrap">
+      ${segHtml}
       <div class="grid2">
-        <div class="kpi"><b>${an.orders_count ?? s.orders_today} / ${s.orders_total}</b><span>📦 Zakaz (davr · bugun ${s.orders_today} / jami)</span></div>
+        <div class="kpi"><b>${an.orders_count ?? s.orders_today} / ${s.orders_total}</b><span>📦 Zakaz (bugun ${s.orders_today} · jami)</span></div>
+        <div class="kpi"><b>${fmtSum(an.sum_uzs ?? s.sum_uzs)}</b><span>💰 So'm tushum ${an.sum_usd ? `(+ ${an.sum_usd}$)` : ""}</span></div>
         <div class="kpi"><b>${an.orders_shipping ?? (s.orders_shipping || 0)} / ${an.orders_done ?? s.orders_done}</b><span>🚚 Yo'lda / Yetkazildi</span></div>
-        <div class="kpi"><b>${fmtSum(an.sum_uzs ?? s.sum_uzs)}</b><span>💰 So'm tushum (davr)</span></div>
-        <div class="kpi"><b>${an.sum_usd ?? s.sum_usd} $</b><span>💵 Dollar tushum (davr)</span></div>
-        <div class="kpi"><b>${s.pay_pending} / ${s.pay_approved}</b><span>💳 Chek (kutmoqda / OK)</span></div>
-        <div class="kpi"><b>${s.users || 0}</b><span>👥 Bot mijozlari</span></div>
+        <div class="kpi"><b>${s.pay_pending} / ${s.users || 0}</b><span>💳 Chek kutmoqda / 👥 Mijoz</span></div>
       </div>
 
       <div class="card">
         <div class="an-hdr">
-          <b style="font-size:13px">📅 Davr & Kategoriya filtri (max 1 yil)</b>
+          <b style="font-size:13px">📅 Davr & Kategoriya (max 1 yil)</b>
           <span style="font-size:11px;color:var(--fg-m)">${esc(an.date_from || "")} → ${esc(an.date_to || "")}</span>
         </div>
         <div class="chips" style="margin-bottom:6px">${periodBtns}</div>
@@ -425,21 +526,78 @@ async function loadStats() {
         ${barsHtml}
         ${topHtml}
       </div>
+    </div>`;
+}
 
-      <div class="grid3">
-        <button class="btn-sm btn-gold" style="padding:11px 6px" onclick="goTab('products');setTimeout(openNewProductModal,150)">➕ Mahsulot</button>
-        <button class="btn-sm btn-gold" style="padding:11px 6px" onclick="openNewsModal()">📢 Yangilik</button>
-        <button class="btn-sm btn-navy" style="padding:11px 6px" onclick="exportOrdersCsv()">📥 Hisobot CSV</button>
+function renderStaffDashboard() {
+  const uname = (adminInfo?.username || "").toLowerCase();
+  const me = (cache.staffKpi || []).find(k => k.username.toLowerCase() === uname) || {
+    orders_today: 0, done_today: 0, uzs_today: 0, usd_today: 0, pays_today: 0,
+    orders_period: 0, done_period: 0, equiv_period: 0, pays_period: 0, avg_rating: 0,
+  };
+  const promoNews = (cache.news || []).map(n => `
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <b style="font-size:12.5px">✨ ${esc(n.title)}</b>
+        <div style="font-size:12px;color:var(--fg-m)">${esc(n.body)}</div>
       </div>
+      <button class="btn-sm btn-gold" onclick="copyPlainText(${JSON.stringify(n.title + "\n" + n.body)})">📋</button>
+    </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha aksiyalar yo'q — Reklama bo'limidan istalgan mahsulotni ulashing!</div>`;
+  const board = (cache.staffKpi || []).slice(0, 6).map((k, i) => `
+    <div class="row">
+      <span style="font-size:12.5px">${i === 0 ? "🏆" : (i + 1) + "."} <b>${esc(k.full_name)}</b> <span style="font-size:11px;color:var(--fg-m)">(${esc(k.dept_name)})</span></span>
+      <span style="font-size:12px;font-weight:700;color:var(--gold)">Bugun: ${k.orders_today} · Jami: ${k.orders_period}</span>
+    </div>`).join("");
 
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b>📰 Yangiliklar va Aksiyalar</b>
-          <button class="btn-sm btn-gold" onclick="openNewsModal()">➕ Joylash</button>
+  el("app").innerHTML = `
+    <div class="wrap">
+      <div class="card" style="background:linear-gradient(135deg,var(--navy),#1B2A44);color:#fff;border-color:var(--gold)">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:11px;color:var(--gold2);font-weight:700">MENING NATIJALARIM (BUGUN / 30 KUN)</div>
+            <b style="font-size:17px">👋 ${esc(adminInfo?.full_name || adminInfo?.username || "Hodim")}</b>
+          </div>
+          <button class="hdr-btn" onclick="openSelfPwdModal()">🔑 Parol</button>
         </div>
-        ${newsHtml}
+      </div>
+      <div class="grid2">
+        <div class="kpi"><b>${me.orders_today} ta</b><span>📦 Bugungi zakazlarim (1 kunda)</span></div>
+        <div class="kpi"><b>${fmtSum(me.uzs_today)}</b><span>💰 Bugungi tushum</span></div>
+        <div class="kpi"><b>${me.orders_period} / ${me.done_period}</b><span>📊 30 kunlik zakaz / yetkazilgan</span></div>
+        <div class="kpi"><b>${me.pays_today} / ⭐${me.avg_rating || "—"}</b><span>💳 Bugun chek / Mijoz bahosi</span></div>
+      </div>
+      <div class="grid2">
+        <button class="btn" onclick="goTab('products')">📣 Mahsulot reklamasi</button>
+        <button class="btn btn-navy" onclick="goTab('calc')">🧮 Mijozga hisoblash</button>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:6px">📢 Tayyor aksiya va reklama matnlari</b>
+        ${promoNews}
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:6px">🏅 Jamoa faolligi</b>
+        ${board || `<div style="font-size:12px;color:var(--fg-m)">Ma'lumot yo'q</div>`}
       </div>
     </div>`;
+}
+
+function copyPlainText(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast("📋 Nusxa olindi!")).catch(() => toast("📋 Tayyor"));
+  } else {
+    const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("📋 Nusxa olindi!"); } catch (_) {}
+    ta.remove();
+  }
+}
+
+function openSelfPwdModal() {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:10px">🔑 Parolimni o'zgartirish</h3>
+    <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
+    <input id="newPwd" type="password" placeholder="Yangi parol (kamida 4 belgi)" style="margin-bottom:10px">
+    <div style="display:flex;gap:8px"><button class="btn" onclick="changePwd();closeModal()">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
+  `);
 }
 
 function openNewsModal() {
@@ -507,9 +665,10 @@ async function exportOrdersCsv() {
 
 /* ─── 2. MAHSULOTLAR (RASMLI RO'YXAT + TO'LIQ TAHRIR) ─── */
 async function loadProducts() {
-  const res = await api("/api/products");
+  const [res, stRes] = await Promise.all([api("/api/products"), api("/api/store-settings")]);
   cache.categories = res.categories;
   cache.products = res.products;
+  if (stRes?.settings) cache.storeSettings = stRes.settings;
   renderProducts();
 }
 
@@ -524,21 +683,27 @@ function renderProducts() {
     list = list.filter(p => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
   }
 
+  const own = isOwner();
   const chips = [
     `<button class="chip${prodFilter === "all" ? " on" : ""}" onclick="prodFilter='all';prodLimit=40;renderProducts()">Barchasi (${cache.products.length})</button>`,
-    `<button class="chip${prodFilter === "unpriced" ? " on" : ""}" onclick="prodFilter='unpriced';prodLimit=40;renderProducts()">Narxsiz</button>`,
+    ...(own ? [`<button class="chip${prodFilter === "unpriced" ? " on" : ""}" onclick="prodFilter='unpriced';prodLimit=40;renderProducts()">Narxsiz</button>`] : []),
     `<button class="chip${prodFilter === "lowstk" ? " on" : ""}" onclick="prodFilter='lowstk';prodLimit=40;renderProducts()">📦 Kam qoldiq</button>`,
     `<button class="chip${prodFilter === "oos" ? " on" : ""}" onclick="prodFilter='oos';prodLimit=40;renderProducts()">🔴 Tugagan</button>`,
     ...cache.categories.map(c => `<button class="chip${prodFilter === c.id ? " on" : ""}" onclick="prodFilter='${c.id}';prodLimit=40;renderProducts()">${esc(c.em || "")} ${esc(c.name)}</button>`),
   ].join("");
 
+  const usdRate = Number((cache.storeSettings || {}).usdRate || 0);
   const shown = list.slice(0, prodLimit);
   const rows = shown.map(p => {
     const inStock = p.stock !== false && !(typeof p.stock_qty === "number" && p.stock_qty <= 0);
-    const pTxt = typeof p.price === "number" ? fmtSum(p.price) : (typeof p.usd === "number" ? p.usd + " $" : "Kelishiladi");
+    const pTxt = typeof p.price === "number" ? fmtSum(p.price) : (typeof p.usd === "number" ? (p.usd + " $" + (usdRate > 0 ? ` (~${fmtSum(p.usd * usdRate)})` : "")) : "Kelishiladi");
     const sqBadge = typeof p.stock_qty === "number" ? ` · <span style="color:${p.stock_qty <= 5 ? "var(--warn)" : "var(--ok)"};font-weight:700">📦 ${p.stock_qty}</span>` : "";
     const fb = p.img && p.img.startsWith("img/custom_") ? ` onerror="this.onerror=null;this.src='${API_BASE}/api/uploads/${esc(p.img.slice(4))}'"` : "";
     const thumbHtml = p.img ? `<img class="thumb" src="${esc(p.img)}"${fb} alt="">` : `<div class="thumb">🏛</div>`;
+    const actsHtml = own
+      ? `<button class="btn-sm btn-gold" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
+         <button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>`
+      : `<button class="btn-sm btn-gold" onclick="openStaffPromoModal('${esc(p.id)}')">📣 Reklama</button>`;
     return `
       <div class="row">
         ${thumbHtml}
@@ -546,24 +711,24 @@ function renderProducts() {
           <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${inStock ? "🟢" : "🔴"} ${esc(p.name)}</div>
           <div style="font-size:11px;color:var(--fg-m)"><b>${esc(pTxt)}</b>${p.unit ? " / " + esc(p.unit) : ""}${sqBadge} ${p.tag ? "· 🏷 " + esc(p.tag) : ""}</div>
         </div>
-        <div style="display:flex;gap:5px">
-          <button class="btn-sm btn-gold" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
-          <button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>
-        </div>
+        <div style="display:flex;gap:5px">${actsHtml}</div>
       </div>`;
   }).join("") || `<div style="text-align:center;color:var(--fg-m);padding:16px">Hech narsa topilmadi</div>`;
 
-  const activeCat = cache.categories.find(c => c.id === prodFilter);
+  const activeCat = own ? cache.categories.find(c => c.id === prodFilter) : null;
   const catBar = activeCat ? `<div class="row" style="margin-bottom:8px;background:var(--surf2);padding:8px 10px;border-radius:10px"><span style="font-size:12px"><b>${esc(activeCat.em || "")} ${esc(activeCat.name)}</b></span><button class="btn-sm btn-err" onclick="deleteCategory('${esc(activeCat.id)}','${esc(activeCat.name)}')">🗑 Kategoriyani o'chirish</button></div>` : "";
   const moreBtn = list.length > prodLimit ? `<button class="btn-sm btn-navy" style="width:100%;margin-top:8px;padding:10px" onclick="prodLimit+=40;renderProducts()">Yana ko'rish (${list.length - prodLimit} ta qoldi)</button>` : "";
+  const topBlock = own
+    ? `<div class="grid3" style="margin-bottom:10px">
+         <button class="btn" style="padding:10px 6px;font-size:12px" onclick="openNewProductModal()">➕ Mahsulot</button>
+         <button class="btn btn-navy" style="padding:10px 6px;font-size:12px" onclick="openNewCategoryModal()">🗂 Kategoriya</button>
+         <button class="btn btn-gold" style="padding:10px 6px;font-size:12px" onclick="openBulkExcelModal()">📊 Excel narx</button>
+       </div>`
+    : `<div class="card" style="background:rgba(198,163,106,.14);border-color:var(--gold);padding:10px 12px;font-size:12px">🔒 <b>Katalog & Reklama (Faqat ko'rish):</b> narxlarni faqat Bosh Admin o'zgartira oladi. Istalgan mahsulotda <b>📣 Reklama</b> tugmasini bosib mijozga rasm va post yuboring!</div>`;
 
   el("app").innerHTML = `
     <div class="wrap">
-      <div class="grid3" style="margin-bottom:10px">
-        <button class="btn" style="padding:10px 6px;font-size:12px" onclick="openNewProductModal()">➕ Mahsulot</button>
-        <button class="btn btn-navy" style="padding:10px 6px;font-size:12px" onclick="openNewCategoryModal()">🗂 Kategoriya</button>
-        <button class="btn btn-gold" style="padding:10px 6px;font-size:12px" onclick="openBulkExcelModal()">📊 Excel narx</button>
-      </div>
+      ${topBlock}
       <div class="card">
         <input placeholder="🔍 Nomi yoki kodi bilan qidirish..." value="${esc(prodQ)}" oninput="prodQ=this.value;prodLimit=40;renderProducts()" style="margin-bottom:9px">
         <div class="chips">${chips}</div>
@@ -572,6 +737,34 @@ function renderProducts() {
         ${moreBtn}
       </div>
     </div>`;
+}
+
+async function openStaffPromoModal(pid) {
+  const p = cache.products.find(x => x.id === pid);
+  if (!p) return;
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:8px">📣 Reklama posti · ${esc(p.name)}</h3>
+    <textarea id="spText" rows="7" style="font-size:12px;margin-bottom:10px">Yuklanmoqda...</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" style="flex:1" onclick="copyPlainText(el('spText').value)">📋 Nusxa olish</button>
+      <button class="btn btn-navy" style="flex:1" id="spTgBtn" onclick="sendStaffPromoTg('${esc(pid)}')">🚀 Telegramga rasm yubor</button>
+    </div>
+    <button class="btn-sm" style="width:100%;margin-top:8px;background:transparent;color:var(--fg-m)" onclick="closeModal()">Yopish</button>
+  `);
+  try {
+    const res = await api(`/api/staff/share-promo/${encodeURIComponent(pid)}`, { method: "POST" });
+    if (el("spText")) el("spText").value = res.promo_text || "";
+    if (res.sent_tg) toast("🚀 Rasm va reklama matni Telegramingizga yuborildi!");
+  } catch (e) { if (el("spText")) el("spText").value = "❌ " + e.message; }
+}
+
+async function sendStaffPromoTg(pid) {
+  if (el("spTgBtn")) el("spTgBtn").disabled = true;
+  try {
+    const res = await api(`/api/staff/share-promo/${encodeURIComponent(pid)}`, { method: "POST" });
+    toast(res.sent_tg ? "✅ Telegram chatingizga yuborildi!" : "⚠️ Telegram ID ulanmagan (matnni nusxalab yuboring)");
+  } catch (e) { toast("❌ " + e.message); }
+  finally { if (el("spTgBtn")) el("spTgBtn").disabled = false; }
 }
 
 function openBulkExcelModal() {
@@ -786,7 +979,7 @@ function renderOrders() {
         ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','done')">🏁 Yakuniy tasdiqlash</button>`
         : `<button class="btn-sm btn-navy" onclick="setOrderStatus('${esc(o.order_id)}','pending_client')">${o.status === "pending_client" ? "🔔 Qayta so'rash" : "📦 Mijozdan tasdiq so'rash"}</button>`)
       : "";
-    const pubBtn = cc === 1 && o.client_feedback
+    const pubBtn = isOwner() && cc === 1 && o.client_feedback
       ? `<button class="btn-sm ${o.review_published ? "btn-ok" : "btn-gold"}" onclick="toggleReviewPublish('${esc(o.order_id)}',${!o.review_published})">${o.review_published ? "📢 Do'konda" : "⭐ Do'konga chiqarish"}</button>`
       : "";
     return `
@@ -795,7 +988,7 @@ function renderOrders() {
           <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap">${payBdg}<span class="badge ${stCls}">${stLbl}</span></div>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}</div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ""}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
         ${clientBox}
         ${showDet && o.details_text ? `<div class="ord-det">${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
@@ -893,7 +1086,97 @@ async function reviewPay(payId, decision) {
   catch (e) { toast("❌ " + e.message); }
 }
 
-/* ─── 5. TIZIM (ICHKI TABLAR: JAMOA | HAYDOVCHILAR | STIKERLAR | DO'KON | MAVZU & PAROL) ─── */
+/* ─── PRO SMETA KALKULYATOR (HODIM & ADMIN) ─── */
+async function loadCalcTab() {
+  if (!cache.products.length) {
+    const [res, stRes] = await Promise.all([api("/api/products"), api("/api/store-settings")]);
+    cache.products = res.products || [];
+    cache.categories = res.categories || [];
+    if (stRes?.settings) cache.storeSettings = stRes.settings;
+  }
+  renderAdminCalc();
+}
+
+function renderAdminCalc() {
+  const modeBtns = [["plintus", "📐 Plintus"], ["panel", "🧱 Panel / Polibeton"], ["reyka", "🪵 Reyka"]].map(([k, l]) =>
+    `<button class="${admCalcMode === k ? "on" : ""}" onclick="admCalcMode='${k}';renderAdminCalc()">${l}</button>`
+  ).join("");
+  const prodOpts = `<option value="">— Mahsulot (smeta narxi) —</option>` +
+    cache.products.slice(0, 90).map(p => {
+      const pt = typeof p.price === "number" ? fmtSum(p.price) : (typeof p.usd === "number" ? p.usd + "$" : "Kelishiladi");
+      return `<option value="${esc(p.id)}">${esc(p.name)} (${esc(pt)})</option>`;
+    }).join("");
+
+  let form = "";
+  if (admCalcMode === "plintus") {
+    form = `
+      <div class="grid2"><div class="field"><label>Xona uzunligi (m)</label><input id="acL" value="5"></div><div class="field"><label>Xona eni (m)</label><input id="acW" value="4"></div></div>
+      <div class="grid2"><div class="field"><label>Eshiklar ayrish (m)</label><input id="acDoor" value="0.9"></div><div class="field"><label>Profil uzunligi (m)</label><select id="acPl"><option value="2">2.0 m</option><option value="2.4">2.4 m</option><option value="2.9">2.9 m</option><option value="3">3.0 m</option></select></div></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <button class="btn" onclick="calcAdminRun('plintus')">Hisoblash</button>`;
+  } else if (admCalcMode === "panel") {
+    form = `
+      <div class="grid2"><div class="field"><label>Devor eni (m)</label><input id="acWw" value="4"></div><div class="field"><label>Balandligi (m)</label><input id="acWh" value="2.8"></div></div>
+      <div class="grid2"><div class="field"><label>Oyna/eshik ayrish (m²)</label><input id="acDed" value="0"></div><div class="field"><label>O'lchami</label><select id="acPs"><option value="0.72">60×120 sm</option><option value="0.36">60×60 sm</option><option value="0.25">50×50 sm</option><option value="3.36">120×280 Polibeton</option></select></div></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <button class="btn" onclick="calcAdminRun('panel')">Hisoblash</button>`;
+  } else {
+    form = `
+      <div class="grid2"><div class="field"><label>Devor eni (sm)</label><input id="acRw" value="320"></div><div class="field"><label>Reyka + bo'shliq (sm)</label><input id="acRs" value="12"></div></div>
+      <div class="grid2"><div class="field"><label>Devor bo'yi (sm)</label><input id="acRh" value="280"></div><div class="field"><label>Reyka uzunligi (sm)</label><input id="acRl" value="290"></div></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <button class="btn" onclick="calcAdminRun('reyka')">Hisoblash</button>`;
+  }
+
+  el("app").innerHTML = `
+    <div class="wrap">
+      <div class="seg">${modeBtns}</div>
+      <div class="card">${form}<div id="acRes"></div></div>
+    </div>`;
+}
+
+function calcAdminRun(mode) {
+  const n = id => parseFloat(String(el(id)?.value || "0").replace(",", ".")) || 0;
+  let qty = 0, note = "", unitLbl = "dona";
+  if (mode === "plintus") {
+    const per = Math.max(0.5, 2 * (n("acL") + n("acW")) - n("acDoor"));
+    const pl = n("acPl") || 2;
+    qty = Math.ceil((per * 1.1) / pl);
+    note = `Perimetr: ${per.toFixed(1)}m (+10%) · 🧴 Kley ≈ ${Math.max(1, Math.ceil(per / 12))} dona`;
+    unitLbl = `dona (${pl} m)`;
+  } else if (mode === "panel") {
+    const area = Math.max(0.1, n("acWw") * n("acWh") - n("acDed"));
+    const pa = n("acPs") || 0.72;
+    qty = Math.ceil((area * 1.1) / pa);
+    note = `Maydon: ${area.toFixed(1)} m² (+10%) · 🧴 Kley ≈ ${Math.max(1, Math.ceil(area / 8))} dona`;
+  } else {
+    const cols = Math.ceil(n("acRw") / Math.max(1, n("acRs")));
+    qty = Math.ceil((cols * n("acRh") * 1.05) / Math.max(10, n("acRl")));
+    note = `${cols} qator · 🧴 Kley ≈ ${Math.max(1, Math.ceil((n("acRw") * n("acRh") / 10000) / 7))} dona`;
+  }
+  const pid = el("acPid")?.value || "";
+  const p = cache.products.find(x => x.id === pid);
+  const usdRate = Number((cache.storeSettings || {}).usdRate || 0);
+  let cost = "";
+  if (p) {
+    if (typeof p.price === "number") cost = fmtSum(p.price * qty);
+    else if (typeof p.usd === "number") {
+      const u = Number((p.usd * qty).toFixed(2));
+      cost = `${u} $` + (usdRate > 0 ? ` (~${fmtSum(u * usdRate)})` : "");
+    } else cost = "Narx kelishiladi";
+  }
+  const quote = `🏛 Universal Decor Smeta\n📦 Kerakli miqdor: ${qty} ${unitLbl}\n${note}` + (p ? `\n🏷 ${p.name}\n💰 Taxminiy summa: ${cost}` : "");
+  window._admQuote = quote;
+  el("acRes").innerHTML = `
+    <div class="calc-res-box">
+      <div style="font-size:28px;font-weight:800;color:var(--gold2)">${qty} ${esc(unitLbl)}</div>
+      <div style="font-size:11px;opacity:.85;margin-top:4px">${esc(note)}</div>
+      ${cost ? `<div style="margin-top:8px;color:var(--gold2);font-weight:700;font-size:13px">💰 ${esc(p.name)}: ${esc(cost)}</div>` : ""}
+      <button class="btn-sm btn-gold" style="margin-top:10px" onclick="copyPlainText(window._admQuote||'')">📋 Mijozga smetani nusxa olish</button>
+    </div>`;
+}
+
+/* ─── 5. TIZIM (ROLLAR, XODIMLAR, DO'KON, PROMO, GURUH) ─── */
 const STICKER_EVENT_LABELS = {
   welcome: "👋 Salomlashish (/start)", new_order: "🆕 Yangi zakaz", accepted: "✅ Qabul qilindi",
   delivery_yandex: "🚕 Yandex ketdi", delivery_private: "🚚 Xususiy dostavka",
@@ -902,10 +1185,11 @@ const STICKER_EVENT_LABELS = {
 };
 
 async function loadDepts() {
-  const [res, tres, dres, sres, prRes, stRes] = await Promise.all([
-    api("/api/departments"), api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/promos"), api("/api/store-settings"),
+  const [res, sAccRes, tres, dres, sres, prRes, stRes] = await Promise.all([
+    api("/api/departments"), api("/api/staff-accounts"), api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/promos"), api("/api/store-settings"),
   ]);
   cache.departments = res.departments || [];
+  cache.staffAccounts = (sAccRes && sAccRes.accounts) || [];
   cache.topics = tres.topics || {};
   cache.drivers = dres.drivers || [];
   cache.stickers = sres || {};
@@ -916,63 +1200,72 @@ async function loadDepts() {
 
 function renderSystemTab() {
   const subTabs = [
-    ["team", "🏢 Jamoa"], ["drivers", "🚛 Haydovchilar"], ["stickers", "🎨 Stikerlar"],
-    ["promos", "🎟 Promokodlar"], ["store", "🏪 Do'kon"], ["topics", "🧵 Mavzu & Parol"],
+    ["team", "👥 Jamoa & Rollar"], ["store", "🏪 Do'kon & Stiker"], ["promos", "🎟 Promokodlar"], ["topics", "🧵 Guruh & Parol"],
   ];
   const chips = subTabs.map(([k, l]) => `<button class="chip${sysSub === k ? " on" : ""}" onclick="sysSub='${k}';renderSystemTab()">${l}</button>`).join("");
 
   let body = "";
   if (sysSub === "team") {
-    const depts = cache.departments.map(d => `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b>🏢 ${esc(d.name)} (${d.members.length})</b>
-          <button class="btn-sm btn-err" onclick="delDept(${d.id})">🗑 O'chirish</button>
+    const accRows = (cache.staffAccounts || []).map(sa => `
+      <div class="row">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:13px">👤 ${esc(sa.full_name)} · <span style="color:var(--gold)">@${esc(sa.username)}</span></div>
+          <div style="font-size:11px;color:var(--fg-m)">Bo'lim: ${esc(sa.dept_name)} ${sa.tg_user_id ? "· TG ID: " + sa.tg_user_id : "· (TG ID yo'q)"}</div>
         </div>
-        ${d.members.map(m => `<div class="row"><span style="font-size:13px">${esc(m.username || m.full_name || m.user_id)}</span><button class="btn-sm btn-err" onclick="delStaff(${m.id})">✖️</button></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Xodim biriktirilmagan</div>`}
-        <div style="display:flex;gap:6px;margin-top:8px"><input id="st_${d.id}" placeholder="@username yoki ID"><button class="btn-sm btn-navy" onclick="addStaff(${d.id})">➕ Biriktirish</button></div>
-      </div>`).join("");
-    body = `
-      <div class="card">
-        <b style="display:block;margin-bottom:8px">➕ Yangi bo'lim yaratish</b>
-        <div style="display:flex;gap:8px"><input id="newDeptName" placeholder="Masalan: Sotuvchilar"><button class="btn-sm btn-gold" onclick="addDept()">Yaratish</button></div>
-      </div>${depts}`;
-  } else if (sysSub === "drivers") {
+        <div style="display:flex;gap:4px">
+          <button class="btn-sm ${sa.active ? "btn-ok" : "btn-err"}" onclick="toggleStaffAcc(${sa.id},${!sa.active})">${sa.active ? "Faol" : "Blok"}</button>
+          <button class="btn-sm btn-gold" onclick="resetStaffAccPwd(${sa.id},'${esc(sa.username)}')">🔑</button>
+          <button class="btn-sm btn-err" onclick="delStaffAcc(${sa.id})">🗑</button>
+        </div>
+      </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha hodim akkauntlari ochilmagan</div>`;
+
     const drvHtml = cache.drivers.map(d => `
       <div class="row">
         <div style="font-size:12px"><b>🚚 ${esc(d.name)}</b> · ${esc(d.phone)} ${d.car ? "· " + esc(d.car) : ""} ${d.tg_user_id ? "· ID:" + d.tg_user_id : ""}</div>
         <button class="btn-sm btn-err" onclick="delDriver(${d.id})">✖️</button>
       </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Hali haydovchi qo'shilmagan</div>`;
-    body = `
-      <div class="card">
-        <b style="display:block;margin-bottom:8px">🚛 Yetkazib beruvchilar (Xususiy)</b>
-        ${drvHtml}
-        <div class="grid2" style="margin-top:10px;margin-bottom:8px">
-          <input id="drvName" placeholder="Haydovchi ismi">
-          <input id="drvPhone" placeholder="Telefon (+998...)">
-          <input id="drvCar" placeholder="Mashina va raqami">
-          <input id="drvTg" placeholder="Telegram ID (ixtiyoriy)">
-        </div>
-        <button class="btn" onclick="addDriver()">➕ Haydovchi qo'shish</button>
-      </div>`;
-  } else if (sysSub === "stickers") {
-    const stk = cache.stickers || {};
-    const stickerOpts = fid => `<option value="">— O'chirilgan —</option>` + (stk.stickers || []).map(s => `<option value="${esc(s.file_id)}"${s.file_id === fid ? " selected" : ""}>#${s.slot_idx + 1} ${esc(s.emoji)}</option>`).join("");
-    const stkPreviewStrip = (stk.stickers || []).length ? `<div class="chips" style="margin-bottom:8px">${stk.stickers.map(s => `<div style="text-align:center;flex-shrink:0"><img src="${API_BASE}/api/stickers/file/${s.slot_idx}?token=${encodeURIComponent(token)}" style="width:46px;height:46px;object-fit:contain;border-radius:8px;background:var(--surf2)"><div style="font-size:10px;color:var(--fg-m)">#${s.slot_idx + 1} ${esc(s.emoji)}</div></div>`).join("")}</div>` : "";
-    const stkRows = (stk.stickers || []).length ? Object.entries(STICKER_EVENT_LABELS).map(([k, lbl]) => {
-      const cur = (stk.events && stk.events[k] && stk.events[k].file_id) || "";
-      return `<div class="row"><span style="font-size:12px">${lbl}</span><select style="width:130px;padding:6px" onchange="mapSticker('${k}',this)">${stickerOpts(cur)}</select></div>`;
-    }).join("") : `<div style="font-size:12px;color:var(--fg-m);margin-top:6px">Bot chatiga o'z stikeringizdan 1 dona yuboring yoki paket linkini kiriting:</div>`;
-    body = `
+
+    const depts = cache.departments.map(d => `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b>🎨 Brend Stikerlari (${esc(stk.set_name || "ulanmagan")})</b>
-          <button class="btn-sm ${stk.enabled ? "btn-ok" : "btn-err"}" onclick="toggleStickers(${!stk.enabled})">${stk.enabled ? "🟢 Yoqilgan" : "🔴 O'chirilgan"}</button>
+          <b>🏢 Guruh bo'limi: ${esc(d.name)} (${d.members.length})</b>
+          <button class="btn-sm btn-err" onclick="delDept(${d.id})">🗑</button>
         </div>
-        <div style="display:flex;gap:6px;margin-bottom:8px"><input id="stkSetIn" value="${esc(stk.set_name || "")}" placeholder="t.me/addstickers/..."><button class="btn-sm btn-gold" onclick="loadStickerPack()">🔄 Yuklash</button></div>
-        ${stkPreviewStrip}
-        ${stkRows}
-      </div>`;
+        ${d.members.map(m => `<div class="row"><span style="font-size:13px">${esc(m.username || m.full_name || m.user_id)}</span><button class="btn-sm btn-err" onclick="delStaff(${m.id})">✖️</button></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Xodim biriktirilmagan</div>`}
+        <div style="display:flex;gap:6px;margin-top:8px"><input id="st_${d.id}" placeholder="@username yoki ID"><button class="btn-sm btn-navy" onclick="addStaff(${d.id})">➕ Biriktirish</button></div>
+      </div>`).join("");
+
+    body = `
+      <div class="card">
+        <b style="display:block;margin-bottom:4px">🛡 Rollar Matritsasi (Role Matrix)</b>
+        <table class="rmat">
+          <tr><th>Imkoniyat</th><th>👑 Admin</th><th>👤 Hodim</th><th>🚛 Haydovchi</th></tr>
+          <tr><td>Zakaz & Dostavka / Cheklar</td><td>✅</td><td>✅</td><td>🔒 Faqat yakunlash</td></tr>
+          <tr><td>Mijozga Reklama & Kalkulyator</td><td>✅</td><td>✅</td><td>❌</td></tr>
+          <tr><td>Mahsulot narxi / Ombor / Excel</td><td>✅</td><td>❌ Taqiq</td><td>❌</td></tr>
+          <tr><td>Jamoa KPI / Sharh chop / Tizim</td><td>✅</td><td>🔒 O'z KPI</td><td>❌</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b>👤 Hodim Akkauntlari (${(cache.staffAccounts || []).length})</b>
+          <button class="btn-sm btn-gold" onclick="openNewStaffModal()">➕ Yangi hodim</button>
+        </div>
+        ${accRows}
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">🚛 Haydovchilar (Xususiy)</b>
+        ${drvHtml}
+        <div class="grid2" style="margin-top:10px;margin-bottom:8px">
+          <input id="drvName" placeholder="Haydovchi ismi"><input id="drvPhone" placeholder="Telefon (+998...)">
+          <input id="drvCar" placeholder="Mashina va raqami"><input id="drvTg" placeholder="Telegram ID (ixtiyoriy)">
+        </div>
+        <button class="btn" onclick="addDriver()">➕ Haydovchi qo'shish</button>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">➕ Guruh bo'limi yaratish</b>
+        <div style="display:flex;gap:8px"><input id="newDeptName" placeholder="Masalan: Sotuvchilar"><button class="btn-sm btn-gold" onclick="addDept()">Yaratish</button></div>
+      </div>${depts}`;
   } else if (sysSub === "promos") {
     const pRows = (cache.promos || []).map(p => {
       const badge = p.active ? `<span class="badge b-ok">Faol</span>` : `<span class="badge b-err">Tugagan</span>`;
@@ -997,12 +1290,17 @@ function renderSystemTab() {
         </div>
         <button class="btn" onclick="addPromo()">➕ Promokod qo'shish</button>
       </div>
-      <div class="card">
-        <b style="display:block;margin-bottom:8px">🎟 Mavjud promokodlar (${(cache.promos || []).length})</b>
-        ${pRows}
-      </div>`;
+      <div class="card"><b style="display:block;margin-bottom:8px">🎟 Mavjud promokodlar (${(cache.promos || []).length})</b>${pRows}</div>`;
   } else if (sysSub === "store") {
     const ss = cache.storeSettings || {};
+    const stk = cache.stickers || {};
+    const stickerOpts = fid => `<option value="">— O'chirilgan —</option>` + (stk.stickers || []).map(s => `<option value="${esc(s.file_id)}"${s.file_id === fid ? " selected" : ""}>#${s.slot_idx + 1} ${esc(s.emoji)}</option>`).join("");
+    const stkPreviewStrip = (stk.stickers || []).length ? `<div class="chips" style="margin-bottom:8px">${stk.stickers.map(s => `<div style="text-align:center;flex-shrink:0"><img src="${API_BASE}/api/stickers/file/${s.slot_idx}?token=${encodeURIComponent(token)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:var(--surf2)"><div style="font-size:10px;color:var(--fg-m)">#${s.slot_idx + 1} ${esc(s.emoji)}</div></div>`).join("")}</div>` : "";
+    const stkRows = (stk.stickers || []).length ? Object.entries(STICKER_EVENT_LABELS).map(([k, lbl]) => {
+      const cur = (stk.events && stk.events[k] && stk.events[k].file_id) || "";
+      return `<div class="row"><span style="font-size:12px">${lbl}</span><select style="width:130px;padding:6px" onchange="mapSticker('${k}',this)">${stickerOpts(cur)}</select></div>`;
+    }).join("") : `<div style="font-size:12px;color:var(--fg-m);margin-top:6px">Paket linkini kiriting:</div>`;
+
     body = `
       <div class="card">
         <b style="display:block;margin-bottom:8px">🏪 Umumiy do'kon sozlamalari</b>
@@ -1016,7 +1314,17 @@ function renderSystemTab() {
           <div class="field"><label>💵 Dollar kursi (so'm)</label><input id="ssUsdRate" type="number" min="0" value="${esc(ss.usdRate || "")}" placeholder="12900"></div>
         </div>
         <div class="field"><label>Bosh sahifa sarlavha</label><input id="ssHeroH" value="${esc(ss.heroH || "")}" placeholder="Interyeringizga nafislik"></div>
+        <label class="chk"><input type="checkbox" id="ssQuiet"${ss.quietMode === "1" ? " checked" : ""}> 🔕 Adminni bezovta qilmaslik (Sokin nazorat)</label>
         <button class="btn" onclick="saveStoreSettings()">Saqlash (GitHub)</button>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b>🎨 Brend Stikerlari (${esc(stk.set_name || "ulanmagan")})</b>
+          <button class="btn-sm ${stk.enabled ? "btn-ok" : "btn-err"}" onclick="toggleStickers(${!stk.enabled})">${stk.enabled ? "🟢 Yoqilgan" : "🔴 O'chirilgan"}</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px"><input id="stkSetIn" value="${esc(stk.set_name || "")}" placeholder="t.me/addstickers/..."><button class="btn-sm btn-gold" onclick="loadStickerPack()">🔄 Yuklash</button></div>
+        ${stkPreviewStrip}
+        ${stkRows}
       </div>`;
   } else {
     const tp = cache.topics || {};
@@ -1039,11 +1347,11 @@ function renderSystemTab() {
           2. <b>@universal_decorbot</b> ni guruhga qo'shib <b>Admin</b> qiling.<br>
           3. Guruh ichida <b>/setgroup</b> (yoki <b>/ulash</b>) yozing — guruh avtomatik ulanadi!<br>
           4. Har bir ochgan mavzungiz ichiga kirib <b>/myid</b> yozing va chiqqan Topic ID larni yuqoridagi kataklarga saqlang.<br>
-          5. Sotuvchilarni <b>🏢 Jamoa</b> ga, haydovchilarni <b>🚛 Haydovchilar</b> ga qo'shing.
+          5. Sotuvchilar uchun <b>👥 Jamoa & Rollar</b> dan login/parol oching — ular <b>/panel</b> orqali alohida Hodim oynasida ishlaydi!
         </div>
       </div>
       <div class="card">
-        <b style="display:block;margin-bottom:8px">🔑 Parolni o'zgartirish</b>
+        <b style="display:block;margin-bottom:8px">🔑 Admin parolini o'zgartirish</b>
         <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
         <input id="newPwd" type="password" placeholder="Yangi parol (kamida 4 belgi)" style="margin-bottom:8px">
         <button class="btn" onclick="changePwd()">Parolni saqlash</button>
@@ -1051,6 +1359,49 @@ function renderSystemTab() {
   }
 
   el("app").innerHTML = `<div class="wrap"><div class="chips">${chips}</div>${body}</div>`;
+}
+
+function openNewStaffModal() {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:10px">👤 Yangi Hodim Akkaunti</h3>
+    <div class="grid2" style="margin-bottom:0">
+      <div class="field"><label>Ismi *</label><input id="saName" placeholder="Dilshod"></div>
+      <div class="field"><label>Bo'lim</label><input id="saDept" value="Sotuv" placeholder="Sotuv / Kassa"></div>
+    </div>
+    <div class="grid2" style="margin-bottom:0">
+      <div class="field"><label>Login (lotin) *</label><input id="saUser" placeholder="dilshod"></div>
+      <div class="field"><label>Parol *</label><input id="saPass" placeholder="1234"></div>
+    </div>
+    <div class="field"><label>Telegram User ID (ixtiyoriy — /panel ochishi uchun)</label><input id="saTg" type="number" placeholder="Botga /myid yozib olinadi"></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" onclick="saveNewStaffAcc()">Yaratish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
+  `);
+}
+
+async function saveNewStaffAcc() {
+  const full_name = el("saName").value.trim(), dept_name = el("saDept").value.trim();
+  const username = el("saUser").value.trim(), password = el("saPass").value.trim();
+  const tg_user_id = el("saTg").value.trim();
+  if (!full_name || !username || !password) { toast("Ism, login va parolni kiriting"); return; }
+  try {
+    await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ full_name, dept_name, username, password, tg_user_id }) });
+    closeModal(); toast("✅ Hodim akkaunti yaratildi!");
+    if (curTab === "depts") await loadDepts(); else await loadStats();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function toggleStaffAcc(sid, active) {
+  try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ active }) }); toast(active ? "🟢 Faollashdi" : "🔴 Bloklandi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+async function resetStaffAccPwd(sid, uname) {
+  const pwd = prompt(`@${uname} uchun yangi parol (kamida 4 belgi):`);
+  if (!pwd) return;
+  try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ password: pwd }) }); toast("🔑 Parol yangilandi"); }
+  catch (e) { toast("❌ " + e.message); }
+}
+async function delStaffAcc(sid) {
+  if (!confirm("Hodim akkaunti o'chirilsinmi?")) return;
+  try { await api(`/api/staff-accounts/${sid}`, { method: "DELETE" }); toast("🗑 O'chirildi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
 }
 
 async function loadStickerPack() {
@@ -1084,7 +1435,7 @@ async function delPromo(code) {
 }
 async function saveStoreSettings() {
   const ch = el("ssChan").value.trim(), ig = el("ssIg").value.trim();
-  const body = { phone: el("ssPhone").value.trim(), payTg: el("ssPayTg").value.trim(), hours: el("ssHours").value.trim(), addr: el("ssAddr").value.trim(), channelName: ch, channelUrl: ch ? ("https://t.me/" + ch.replace("@", "")) : "", igName: ig, igUrl: ig ? ("https://instagram.com/" + ig.replace("@", "")) : "", heroH: el("ssHeroH").value.trim(), usdRate: el("ssUsdRate").value.trim() };
+  const body = { phone: el("ssPhone").value.trim(), payTg: el("ssPayTg").value.trim(), hours: el("ssHours").value.trim(), addr: el("ssAddr").value.trim(), channelName: ch, channelUrl: ch ? ("https://t.me/" + ch.replace("@", "")) : "", igName: ig, igUrl: ig ? ("https://instagram.com/" + ig.replace("@", "")) : "", heroH: el("ssHeroH").value.trim(), usdRate: el("ssUsdRate").value.trim(), quietMode: el("ssQuiet")?.checked ? "1" : "0" };
   try { const res = await api("/api/store-settings", { method: "POST", body: JSON.stringify(body) }); toast(res.sync_ok ? "✅ GitHub'ga saqlandi" : "✅ Saqlandi"); }
   catch (e) { toast("❌ " + e.message); }
 }
