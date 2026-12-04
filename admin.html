@@ -64,6 +64,23 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 .mod{width:100%;max-width:420px;max-height:88vh;overflow-y:auto;background:var(--card);border:1px solid var(--brd);border-radius:16px;padding:16px}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0;cursor:pointer}
 .chk input{width:auto}
+.an-hdr{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.gr-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:800}
+.gr-up{background:rgba(16,185,129,.16);color:var(--ok)}
+.gr-dn{background:rgba(239,68,68,.16);color:var(--err)}
+.gr-fl{background:var(--surf2);color:var(--fg-m)}
+.donut-wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 12px}
+.donut-svg{position:relative;width:136px;height:136px;flex-shrink:0;margin:0 auto}
+.donut-ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.donut-leg{flex:1;min-width:170px}
+.leg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--brd)}
+.leg-row:last-child{border-bottom:0}
+.leg-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.trend-box{display:flex;align-items:flex-end;gap:3px;height:86px;padding-top:12px;border-bottom:1px solid var(--brd);margin-top:8px}
+.tbar-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end}
+.tbar-fill{width:100%;max-width:22px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--gold2),var(--gold));min-height:3px;transition:height .25s}
+.tbar-lbls{display:flex;justify-content:space-between;font-size:10px;color:var(--fg-m);margin-top:4px}
+.guide-box{font-size:12px;color:var(--fg-m);line-height:1.55;background:var(--surf2);border-radius:12px;padding:10px 12px;border-left:3px solid var(--gold)}
 </style>
 </head>
 <body>
@@ -93,6 +110,6 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=14"></script>
+<script src="admin.js?v=15"></script>
 </body>
 </html>

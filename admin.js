@@ -8,12 +8,16 @@ let token = localStorage.getItem("ud_admin_token") || "";
 let adminInfo = JSON.parse(localStorage.getItem("ud_admin_info") || "null");
 let curTab = "stats";
 let sysSub = "team"; // team | drivers | stickers | promos | store | topics
+let statPeriod = "month"; // today | week | month | year | custom
+let statFrom = "";
+let statTo = "";
+let statCat = "all";
 let prodQ = "";
 let prodFilter = "all";
 let prodLimit = 40;
 let orderFilter = "all";
 let expandedOrders = new Set();
-let cache = { stats: null, products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
+let cache = { stats: null, analytics: null, products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
 let pendingImg = null;
 
 const el = id => document.getElementById(id);
@@ -246,11 +250,126 @@ async function goTab(tab) {
   }
 }
 
-/* ─── 1. BOSHQARUV (STATISTIKA + YANGILIKLAR) ─── */
+/* ─── 1. BOSHQARUV (STATISTIKA + ANALITIKA + YANGILIKLAR) ─── */
+const CHART_COLORS = ["#C6A36A", "#10B981", "#3B82F6", "#F59E0B", "#8B5CF6", "#EC4899"];
+
+function statQuery() {
+  const p = new URLSearchParams({ period: statPeriod, cat: statCat || "all" });
+  if (statPeriod === "custom") {
+    if (statFrom) p.set("from", statFrom);
+    if (statTo) p.set("to", statTo);
+  }
+  return p.toString();
+}
+
+function setStatPeriod(p) {
+  statPeriod = p;
+  if (p === "custom" && !statTo) {
+    const now = new Date();
+    const dTo = now.toISOString().slice(0, 10);
+    const dFrom = new Date(now.getTime() - 29 * 86400000).toISOString().slice(0, 10);
+    if (!statFrom) statFrom = dFrom;
+    statTo = dTo;
+  }
+  loadStats();
+}
+
+function applyCustomStatRange() {
+  const f = el("stFrom")?.value || "";
+  const t = el("stTo")?.value || "";
+  if (f && t) {
+    const diffDays = Math.abs((new Date(t) - new Date(f)) / 86400000);
+    if (diffDays > 365) toast("⚠️ Maksimal oraliq 1 yil (365 kun) bilan cheklandi");
+  }
+  statPeriod = "custom";
+  statFrom = f;
+  statTo = t;
+  loadStats();
+}
+
+function buildDonutSvg(slices, centerMain, centerSub, centerCls) {
+  const R = 52, C = 2 * Math.PI * R;
+  const active = slices.filter(x => x.pct > 0);
+  if (!active.length) {
+    return `
+      <div class="donut-svg">
+        <svg viewBox="0 0 140 140" width="136" height="136">
+          <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surf2)" stroke-width="18"></circle>
+        </svg>
+        <div class="donut-ctr"><b style="font-size:15px">${esc(centerMain)}</b><span style="font-size:10px;color:var(--fg-m)">${esc(centerSub)}</span></div>
+      </div>`;
+  }
+  let offset = 0;
+  const segs = active.map((sl, i) => {
+    const len = (sl.pct / 100) * C;
+    const seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${CHART_COLORS[i % CHART_COLORS.length]}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 70 70)"></circle>`;
+    offset += len;
+    return seg;
+  }).join("");
+  return `
+    <div class="donut-svg">
+      <svg viewBox="0 0 140 140" width="136" height="136">${segs}</svg>
+      <div class="donut-ctr">
+        <b class="${centerCls}" style="font-size:15px;padding:2px 6px;border-radius:8px">${esc(centerMain)}</b>
+        <span style="font-size:10px;color:var(--fg-m);margin-top:2px">${esc(centerSub)}</span>
+      </div>
+    </div>`;
+}
+
 async function loadStats() {
-  const [sRes, nRes] = await Promise.all([api("/api/stats"), api("/api/news")]);
-  const s = sRes.stats; cache.stats = s; cache.news = nRes.news || [];
+  const [sRes, nRes] = await Promise.all([api("/api/stats?" + statQuery()), api("/api/news")]);
+  const s = sRes.stats;
+  const an = sRes.analytics || {};
+  cache.stats = s;
+  cache.analytics = an;
+  if (sRes.categories) cache.categories = sRes.categories;
+  cache.news = nRes.news || [];
   updateNavBadges(s);
+
+  const gPct = Number(an.growth_pct || 0);
+  const gCls = gPct > 0 ? "gr-up" : (gPct < 0 ? "gr-dn" : "gr-fl");
+  const gTxt = (gPct > 0 ? "📈 +" : (gPct < 0 ? "📉 " : "➖ ")) + gPct + "%";
+  const periodBtns = [
+    ["today", "Bugun"], ["week", "7 kun"], ["month", "30 kun"], ["year", "1 Yil"], ["custom", "📅 Oraliq"],
+  ].map(([k, l]) => `<button class="chip${statPeriod === k ? " on" : ""}" onclick="setStatPeriod('${k}')">${l}</button>`).join("");
+
+  const catOpts = `<option value="all"${statCat === "all" ? " selected" : ""}>🗂 Barcha kategoriyalar</option>` +
+    (cache.categories || []).map(c => `<option value="${esc(c.id)}"${statCat === c.id ? " selected" : ""}>${esc(c.em || "")} ${esc(c.name)}</option>`).join("");
+
+  const customRow = statPeriod === "custom" ? `
+    <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px;align-items:end">
+      <div><label style="font-size:10px;color:var(--fg-m)">Dan</label><input id="stFrom" type="date" value="${esc(statFrom || an.date_from || "")}"></div>
+      <div><label style="font-size:10px;color:var(--fg-m)">Gacha</label><input id="stTo" type="date" value="${esc(statTo || an.date_to || "")}"></div>
+      <button class="btn-sm btn-gold" style="padding:10px 12px" onclick="applyCustomStatRange()">OK</button>
+    </div>` : "";
+
+  const slices = (an.cat_breakdown && an.cat_breakdown.length && statCat === "all")
+    ? an.cat_breakdown.map(c => ({ label: `${c.em || "📦"} ${c.name}`, pct: c.pct, sub: `${c.count} ta · ${fmtSum(c.equiv_uzs)}` }))
+    : (an.status_breakdown || []).filter(x => x.count > 0).map(st => ({ label: st.label, pct: st.pct, sub: `${st.count} ta (${st.pct}%)` }));
+
+  const donutHtml = buildDonutSvg(slices, gTxt, `${an.orders_count || 0} zakaz`, gCls);
+  const legHtml = slices.length
+    ? slices.map((sl, i) => `
+      <div class="leg-row">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="leg-dot" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sl.label)}</span></div>
+        <div style="text-align:right;white-space:nowrap"><b>${sl.pct}%</b> <span style="font-size:10px;color:var(--fg-m)">${esc(sl.sub)}</span></div>
+      </div>`).join("")
+    : `<div style="font-size:12px;color:var(--fg-m)">Tanlangan davrda zakazlar topilmadi</div>`;
+
+  const trend = an.trend || [];
+  const maxTrend = Math.max(...trend.map(x => x.equiv_uzs || x.count || 0), 1);
+  const barsHtml = trend.length ? `
+    <div class="trend-box">${trend.map(b => {
+      const val = b.equiv_uzs || 0;
+      const pct = val > 0 ? Math.max(Math.round((val / maxTrend) * 100), 8) : (b.count > 0 ? 12 : 4);
+      return `<div class="tbar-col" title="${esc(b.label)}: ${b.count} ta · ${fmtSum(val)}"><div class="tbar-fill" style="height:${pct}%;${val === 0 && b.count === 0 ? "opacity:.2" : ""}"></div></div>`;
+    }).join("")}</div>
+    <div class="tbar-lbls"><span>${esc(trend[0]?.label || "")}</span><span>${esc(trend[Math.floor(trend.length / 2)]?.label || "")}</span><span>${esc(trend[trend.length - 1]?.label || "")}</span></div>` : "";
+
+  const topHtml = (an.top_products && an.top_products.length)
+    ? `<div style="margin-top:12px;border-top:1px solid var(--brd);padding-top:10px"><b style="font-size:12px;display:block;margin-bottom:6px">🏆 Eng ko'p sotilganlar</b>` +
+      an.top_products.map((tp, idx) => `<div class="row" style="padding:5px 0"><span style="font-size:12px">${idx + 1}. ${esc(tp.name)}</span><span style="font-size:12px;font-weight:700;color:var(--gold)">${tp.qty} dona</span></div>`).join("") +
+      `</div>` : "";
 
   const newsHtml = cache.news.map(n => `
     <div class="row" style="align-items:flex-start">
@@ -265,18 +384,51 @@ async function loadStats() {
   el("app").innerHTML = `
     <div class="wrap">
       <div class="grid2">
-        <div class="kpi"><b>${s.orders_today} / ${s.orders_total}</b><span>📦 Zakaz (bugun / jami)</span></div>
-        <div class="kpi"><b>${s.orders_shipping || 0} / ${s.orders_done}</b><span>🚚 Yo'lda / Yetkazildi</span></div>
-        <div class="kpi"><b>${fmtSum(s.sum_uzs)}</b><span>💰 So'm tushum</span></div>
-        <div class="kpi"><b>${s.sum_usd} $</b><span>💵 Dollar tushum</span></div>
+        <div class="kpi"><b>${an.orders_count ?? s.orders_today} / ${s.orders_total}</b><span>📦 Zakaz (davr · bugun ${s.orders_today} / jami)</span></div>
+        <div class="kpi"><b>${an.orders_shipping ?? (s.orders_shipping || 0)} / ${an.orders_done ?? s.orders_done}</b><span>🚚 Yo'lda / Yetkazildi</span></div>
+        <div class="kpi"><b>${fmtSum(an.sum_uzs ?? s.sum_uzs)}</b><span>💰 So'm tushum (davr)</span></div>
+        <div class="kpi"><b>${an.sum_usd ?? s.sum_usd} $</b><span>💵 Dollar tushum (davr)</span></div>
         <div class="kpi"><b>${s.pay_pending} / ${s.pay_approved}</b><span>💳 Chek (kutmoqda / OK)</span></div>
         <div class="kpi"><b>${s.users || 0}</b><span>👥 Bot mijozlari</span></div>
+      </div>
+
+      <div class="card">
+        <div class="an-hdr">
+          <b style="font-size:13px">📅 Davr & Kategoriya filtri (max 1 yil)</b>
+          <span style="font-size:11px;color:var(--fg-m)">${esc(an.date_from || "")} → ${esc(an.date_to || "")}</span>
+        </div>
+        <div class="chips" style="margin-bottom:6px">${periodBtns}</div>
+        ${customRow}
+        <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px">
+          <select id="stCat" onchange="statCat=this.value;loadStats()">${catOpts}</select>
+          <button class="btn-sm btn-navy" style="padding:0 12px;white-space:nowrap" onclick="exportOrdersCsv()">📥 Excel CSV</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="an-hdr">
+          <div>
+            <b>📊 Sotuv Analitikasi</b>
+            <div style="font-size:11px;color:var(--fg-m)">Oldingi teng davrga nisbatan (${esc(an.prev_from || "")}..${esc(an.prev_to || "")})</div>
+          </div>
+          <span class="gr-badge ${gCls}">${esc(gTxt)} (${an.orders_count || 0} vs ${an.prev_orders_count || 0} ta)</span>
+        </div>
+        <div class="donut-wrap">
+          ${donutHtml}
+          <div class="donut-leg">${legHtml}</div>
+        </div>
+        <div style="font-size:11px;color:var(--fg-m);display:flex;justify-content:space-between">
+          <span>📈 ${an.bucket_mode === "month" ? "Oylik dinamika" : "Kunlik dinamika"}</span>
+          <span>O'rtacha chek: <b>${fmtSum(an.avg_check_uzs || 0)}</b></span>
+        </div>
+        ${barsHtml}
+        ${topHtml}
       </div>
 
       <div class="grid3">
         <button class="btn-sm btn-gold" style="padding:11px 6px" onclick="goTab('products');setTimeout(openNewProductModal,150)">➕ Mahsulot</button>
         <button class="btn-sm btn-gold" style="padding:11px 6px" onclick="openNewsModal()">📢 Yangilik</button>
-        <button class="btn-sm btn-navy" style="padding:11px 6px" onclick="exportOrdersCsv()">📥 Excel CSV</button>
+        <button class="btn-sm btn-navy" style="padding:11px 6px" onclick="exportOrdersCsv()">📥 Hisobot CSV</button>
       </div>
 
       <div class="card">
@@ -322,13 +474,28 @@ async function delNews(id) {
 
 async function exportOrdersCsv() {
   try {
-    const r = await fetch(API_BASE + "/api/orders/export", { headers: { Authorization: "Bearer " + token } });
-    if (!r.ok) throw new Error("Eksport xatosi");
-    const blob = await r.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "universal_decor_orders.csv";
-    document.body.appendChild(a); a.click(); a.remove();
-    toast("📥 Excel (CSV) yuklandi");
+    toast("⏳ Excel CSV tayyorlanmoqda...");
+    const res = await api("/api/orders/export?" + statQuery() + "&send_tg=1");
+    if (res.sent_tg) {
+      toast(`📩 Excel CSV Telegram chatingizga yuborildi! (${res.count || 0} ta)`);
+    }
+    if (res.csv_b64 && (!tg || !tg.initData || !res.sent_tg)) {
+      const bin = atob(res.csv_b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.filename || "universal_decor_orders.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (!res.sent_tg) toast(`📥 Excel (CSV) yuklandi (${res.count || 0} ta)`);
+    } else if (!res.sent_tg) {
+      toast(`⚠️ Bot chatiga yuborilmadi (/start bosib ko'ring)`);
+    }
   } catch (e) { toast("❌ " + e.message); }
 }
 
@@ -769,14 +936,25 @@ function renderSystemTab() {
     const tp = cache.topics || {};
     body = `
       <div class="card">
-        <b style="display:block;margin-bottom:6px">🧵 Guruh mavzulari (Topic ID)</b>
+        <b style="display:block;margin-bottom:6px">🧵 Telegram guruh va mavzular (Topic ID)</b>
+        <div class="field"><label>Guruh Chat ID (-100...)</label><input id="tpGroup" value="${esc(tp.admin_group_id || "")}" placeholder="-1003207684987"></div>
         <div class="grid2" style="margin-bottom:8px">
-          <div><label style="font-size:11px;color:var(--fg-m)">Buyurtmalar</label><input id="tpOrder" value="${esc(tp.topic_order)}" placeholder="278"></div>
-          <div><label style="font-size:11px;color:var(--fg-m)">Dostavka</label><input id="tpUsta" value="${esc(tp.topic_usta)}" placeholder="304"></div>
-          <div><label style="font-size:11px;color:var(--fg-m)">Cheklar</label><input id="tpPay" value="${esc(tp.topic_pay)}" placeholder="278"></div>
-          <div><label style="font-size:11px;color:var(--fg-m)">Hammasi</label><input id="tpAll" value="${esc(tp.topic_all)}" placeholder=""></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Buyurtmalar Topic</label><input id="tpOrder" value="${esc(tp.topic_order)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Dostavka Topic</label><input id="tpUsta" value="${esc(tp.topic_usta)}" placeholder="304"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Cheklar Topic</label><input id="tpPay" value="${esc(tp.topic_pay)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Hammasi (zaxira)</label><input id="tpAll" value="${esc(tp.topic_all)}" placeholder=""></div>
         </div>
-        <button class="btn" onclick="saveTopics()">Mavzularni saqlash</button>
+        <button class="btn" onclick="saveTopics()">Guruh & Mavzularni saqlash</button>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">📖 Yangi guruhni 0 dan ulash yo'riqnomasi</b>
+        <div class="guide-box">
+          1. Yangi guruh oching va sozlamada <b>Topics (Mavzular)</b> ni yoqing.<br>
+          2. <b>@universal_decorbot</b> ni guruhga qo'shib <b>Admin</b> qiling.<br>
+          3. Guruh ichida <b>/setgroup</b> (yoki <b>/ulash</b>) yozing — guruh avtomatik ulanadi!<br>
+          4. Har bir ochgan mavzungiz ichiga kirib <b>/myid</b> yozing va chiqqan Topic ID larni yuqoridagi kataklarga saqlang.<br>
+          5. Sotuvchilarni <b>🏢 Jamoa</b> ga, haydovchilarni <b>🚛 Haydovchilar</b> ga qo'shing.
+        </div>
       </div>
       <div class="card">
         <b style="display:block;margin-bottom:8px">🔑 Parolni o'zgartirish</b>
@@ -825,8 +1003,19 @@ async function saveStoreSettings() {
   catch (e) { toast("❌ " + e.message); }
 }
 async function saveTopics() {
-  try { await api("/api/topics", { method: "POST", body: JSON.stringify({ topic_order: el("tpOrder").value.trim(), topic_usta: el("tpUsta").value.trim(), topic_pay: el("tpPay").value.trim(), topic_all: el("tpAll").value.trim() }) }); toast("✅ Saqlandi"); }
-  catch (e) { toast("❌ " + e.message); }
+  try {
+    await api("/api/topics", {
+      method: "POST",
+      body: JSON.stringify({
+        admin_group_id: el("tpGroup")?.value.trim() || "",
+        topic_order: el("tpOrder").value.trim(),
+        topic_usta: el("tpUsta").value.trim(),
+        topic_pay: el("tpPay").value.trim(),
+        topic_all: el("tpAll").value.trim(),
+      }),
+    });
+    toast("✅ Saqlandi");
+  } catch (e) { toast("❌ " + e.message); }
 }
 async function addDriver() {
   const name = el("drvName").value.trim(), phone = el("drvPhone").value.trim(), car = el("drvCar").value.trim(), tg_user_id = el("drvTg").value.trim();
