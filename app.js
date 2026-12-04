@@ -2,9 +2,10 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=15";
+const IMG_V = "?v=16";
 let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
+let STORE_REVIEWS = [];
 let USD_RATE = 0;
 let ACTIVE_PROMOS = [];
 let appliedPromo = null;
@@ -319,6 +320,14 @@ function renderHome(){
         <div class="sec-l" onclick="openCat('panel')">${t("all")} →</div></div>
     </div>
     <div class="prod-grid">${panels.map((p,i)=>cardHtml(p,i)).join("")}</div>
+
+    ${STORE_REVIEWS.length ? `
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t"><span class="bar"></span>⭐ ${lang==="ru"?"Отзывы клиентов":"Mijozlarimiz fikrlari"}</div></div>
+    </div>
+    <div class="news-strip">
+      ${STORE_REVIEWS.map(r=>`<div class="rev-c"><div style="font-size:12px;margin-bottom:4px">${"⭐".repeat(Math.max(1,Math.min(5,r.rating||5)))} <b style="font-size:12px">${esc(r.name||"Mijoz")}</b></div><p style="font-size:12px;color:var(--fg-m);line-height:1.4">"${esc(r.feedback)}"</p></div>`).join("")}
+    </div>` : ""}
     <div style="height:14px"></div>
   `;
   enableHScroll(el("advStrip"));
@@ -335,10 +344,18 @@ function startHero(){
 }
 
 /* ═══════════ product card ═══════════ */
+function isProdOos(p){
+  return p.stock === false || (typeof p.stock_qty === "number" && p.stock_qty <= 0);
+}
+function stockNoteHtml(p){
+  if(typeof p.stock_qty !== "number" || p.stock_qty <= 0) return "";
+  if(p.stock_qty <= 5) return `<span class="stk-low">⚠️ ${lang==="ru"?"Осталось":"Faqat"} ${p.stock_qty} ${t("units")[p.unit]||p.unit||"ta"}</span>`;
+  return "";
+}
 function cardHtml(p, idx=0){
   const q = cart[p.id] || 0;
   const isFav = favs.includes(p.id);
-  const oos = p.stock === false;
+  const oos = isProdOos(p);
   const delay = Math.min(idx, 10) * 28;
   return `<div class="pc${oos?" is-oos":""}" style="animation-delay:${delay}ms">
     <div class="pc-img" onclick="openSheet('${p.id}')">
@@ -350,6 +367,7 @@ function cardHtml(p, idx=0){
       <div class="pc-nm">${esc(p.name)}</div>
       <div class="pc-sp">${esc(specLine(p))}</div>
       <div class="pc-pr">${priceHtml(p)}</div>
+      ${stockNoteHtml(p)}
       ${oos
         ? `<button class="pc-add oos" type="button" disabled>${t("unavailable")}</button>`
         : (q>0
@@ -447,6 +465,7 @@ function openSheet(id){
       <div class="sheet-cat">${c?catEm(c)+" "+catName(c):""}</div>
       <div class="sheet-nm">${esc(p.name)}</div>
       <div class="sheet-pr${isAsk?" ask":""}">${sheetPrHtml}</div>
+      ${typeof p.stock_qty==="number"?`<div style="font-size:12px;margin-bottom:10px;font-weight:700;color:${p.stock_qty>5?"#10B981":(p.stock_qty>0?"#F59E0B":"#EF4444")}">${p.stock_qty>0?`📦 Ombor: ${p.stock_qty} ${t("units")[p.unit]||p.unit||"dona"}`:`🔴 ${t("outOfStock")}`}</div>`:""}
       ${p.img?`<button class="cmod-sub" type="button" style="width:100%;margin-bottom:12px;background:rgba(198,163,106,.16);color:var(--gold)" onclick="openWallViz('${esc(p.id)}')">🎨 ${lang==="ru"?"Примерить на стене":"Devorda ko'rish (3D/Foto)"}</button>`:""}
       <div class="specs">${p.specs.map(s=>`<div class="row"><span class="k">${esc(s[0])}</span><span class="v">${esc(s[1])}</span></div>`).join("")}</div>
       ${prodDesc(p)?`<div class="sheet-sec-t">${t("descLabel")}</div><p class="sheet-desc">${esc(prodDesc(p))}</p>`:""}
@@ -458,7 +477,7 @@ function openSheet(id){
 }
 function renderSheetFoot(p,q){
   const favOn = favs.includes(p.id);
-  if(p.stock === false){
+  if(isProdOos(p)){
     return `<button class="sheet-fav-btn${favOn?" on":""}" onclick="toggleFav('${p.id}',event,true)" aria-label="Favorite">${favOn?"❤️":"🤍"}</button>
        <button class="buy oos" type="button" disabled>${t("outOfStock")}</button>`;
   }
@@ -479,9 +498,19 @@ function swapImg(thumbEl,src){
 function closeSheet(){ el("sheetOv").classList.remove("on"); el("sheet").classList.remove("on"); syncBackButton(); }
 
 /* ═══════════ CART ═══════════ */
-function addCart(id,ev,fromSheet){ if(ev) ev.stopPropagation(); const p=prod(id); if(p && p.stock===false){ toast(t("outOfStock")); return; } cart[id]=(cart[id]||0)+1; persistCart(); haptic("light");
-  toast(t("added")); refreshAll(); if(fromSheet){ el("sheetFoot").innerHTML=renderSheetFoot(p,cart[id]); } }
-function chQty(id,d){ cart[id]=(cart[id]||0)+d; if(cart[id]<=0) delete cart[id]; persistCart(); haptic("sel"); refreshAll(); }
+function addCart(id,ev,fromSheet){
+  if(ev) ev.stopPropagation();
+  const p=prod(id);
+  if(p && isProdOos(p)){ toast(t("outOfStock")); return; }
+  if(p && typeof p.stock_qty==="number" && (cart[id]||0)+1 > p.stock_qty){ toast(`⚠️ Omborda ${p.stock_qty} ta qolgan`); return; }
+  cart[id]=(cart[id]||0)+1; persistCart(); haptic("light");
+  toast(t("added")); refreshAll(); if(fromSheet){ el("sheetFoot").innerHTML=renderSheetFoot(p,cart[id]); }
+}
+function chQty(id,d){
+  const p=prod(id);
+  if(d>0 && p && typeof p.stock_qty==="number" && (cart[id]||0)+d > p.stock_qty){ toast(`⚠️ Omborda ${p.stock_qty} ta qolgan`); return; }
+  cart[id]=(cart[id]||0)+d; if(cart[id]<=0) delete cart[id]; persistCart(); haptic("sel"); refreshAll();
+}
 function persistCart(){ store.set("cart",cart); updateBadge(); updateFloatCart(); }
 function updateBadge(){ const n=cartCount(); const b=el("cartBdg"); b.hidden=n===0; b.textContent=n>99?"99+":n; }
 function updateFloatCart(){
@@ -649,24 +678,56 @@ function showFavs(){
   favFilter = true; pricedOnly = false; catView = null; searchQ = "";
   go("catalog");
 }
-function showOrders(){
+const LIVE_STATUS_UZ = {
+  new: ["⏳ Jarayonda", "#F59E0B"],
+  accepted: ["✅ Qabul qilindi", "#10B981"],
+  shipping: ["🚚 Yo'lda", "#3B82F6"],
+  pending_client: ["📦 Tasdiq kutilmoqda", "#F59E0B"],
+  done: ["🏁 Yetkazildi", "#10B981"],
+  cancelled: ["❌ Bekor qilindi", "#EF4444"],
+};
+function renderOrdersListHtml(liveList, hdr){
+  const list = liveList && liveList.length ? liveList : orders.slice().reverse().map(o => ({
+    order_id: o.id, created_at: o.date, total: o.total, status: "new",
+    client_confirmed: o.reviewedRating ? 1 : 0, client_rating: o.reviewedRating || 0,
+    details_text: `${o.items.length} ${t("pcs")}`,
+  }));
+  if(!list.length){
+    return hdr + emptyHtml("📦", t("ordEmpty"), t("ordEmptyS"), t("toCatalog"), "go('catalog')", t("back"), "renderProfile()");
+  }
+  const rows = list.map(o => {
+    const [stLbl, stCol] = LIVE_STATUS_UZ[o.status] || [o.status || "⏳", "#9CA3AF"];
+    const canConfirm = o.client_confirmed !== 1 && o.status !== "cancelled" && o.status !== "done";
+    return `
+      <div class="info-card" style="padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px">
+          <b style="font-size:14px">📦 №${esc(o.order_id)}</b>
+          <span style="font-size:11px;font-weight:700;color:${stCol};background:var(--surf2);padding:3px 9px;border-radius:99px">${esc(stLbl)}</span>
+        </div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">${esc(o.total || t("priceAsk"))} · ${esc(o.created_at || "")}</div>
+        ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          ${o.client_confirmed === 1
+            ? `<span style="font-size:11px;font-weight:700;color:#10B981">✅ ${o.client_rating || 5}⭐ Tasdiqlangan</span>`
+            : (canConfirm ? `<button class="cmod-sub" type="button" style="padding:6px 10px;font-size:11px;background:rgba(198,163,106,.2);color:var(--gold)" onclick="openDeliveryReview('${esc(o.order_id)}')">⭐ Qabul qildim</button>` : "")}
+        </div>
+      </div>`;
+  }).join("");
+  return hdr + `<div class="info-g">${rows}</div>`;
+}
+async function showOrders(){
   profileSub = "orders";
   const hdr = `<div class="lp-hdr"><button class="bk" onclick="renderProfile()"><svg viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><h2>${t("myOrders")}</h2></div></div>`;
-  if(!orders.length){
-    el("p-profile").innerHTML = hdr + emptyHtml("📦", t("ordEmpty"), t("ordEmptyS"), t("toCatalog"), "go('catalog')", t("back"), "renderProfile()");
-    syncBackButton();
-    return;
-  }
-  const rows = orders.slice().reverse().map(o=>`
-    <div class="info-card"><div class="irow" style="cursor:default;flex-wrap:wrap">
-      <div class="i">📦</div>
-      <div class="t"><b>№${esc(o.id)} · ${esc(o.date)}</b><span>${o.items.length} ${t("pcs")} · ${esc(o.total||t("priceAsk"))}</span></div>
-      ${o.reviewedRating
-        ? `<span style="font-size:11px;font-weight:700;color:#10B981">✅ ${o.reviewedRating}⭐</span>`
-        : `<button class="cmod-sub" type="button" style="padding:6px 10px;font-size:11px;background:rgba(198,163,106,.2);color:var(--gold)" onclick="openDeliveryReview('${esc(o.id)}')">⭐ Qabul qildim</button>`}
-    </div></div>`).join("");
-  el("p-profile").innerHTML = hdr + `<div class="info-g">${rows}</div>`;
+  el("p-profile").innerHTML = renderOrdersListHtml(null, hdr);
   syncBackButton();
+  if(tg && tg.initData){
+    try{
+      const res = await callClientApi("/api/client/orders", {});
+      if(profileSub === "orders" && Array.isArray(res.orders)){
+        el("p-profile").innerHTML = renderOrdersListHtml(res.orders, hdr);
+      }
+    }catch(_){}
+  }
 }
 
 /* ═══════════ CHECKOUT ═══════════ */
@@ -928,6 +989,7 @@ function applyPriceOverrides(map){
     if("priceText" in ov){ p.priceText = ov.priceText; }
     if("unit" in ov && ov.unit){ p.unit = ov.unit; }
     if("stock" in ov){ p.stock = ov.stock !== false; }
+    if("stock_qty" in ov){ p.stock_qty = ov.stock_qty; }
     changed = true;
   }
   return changed;
@@ -977,6 +1039,10 @@ function applyStoreExtra(extra){
   }
   if(Array.isArray(extra.news)){
     STORE_NEWS = extra.news;
+    changed = true;
+  }
+  if(Array.isArray(extra.public_reviews)){
+    STORE_REVIEWS = extra.public_reviews;
     changed = true;
   }
   if(Array.isArray(extra.active_promos)){

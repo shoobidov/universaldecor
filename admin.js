@@ -473,6 +473,22 @@ async function delNews(id) {
   catch (e) { toast("❌ " + e.message); }
 }
 
+function downloadCsvB64(csvB64, filename) {
+  if (!csvB64) return;
+  const bin = atob(csvB64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || "universal_decor.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 async function exportOrdersCsv() {
   try {
     toast("⏳ Excel CSV tayyorlanmoqda...");
@@ -481,18 +497,7 @@ async function exportOrdersCsv() {
       toast(`📩 Excel CSV Telegram chatingizga yuborildi! (${res.count || 0} ta)`);
     }
     if (res.csv_b64 && (!tg || !tg.initData || !res.sent_tg)) {
-      const bin = atob(res.csv_b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const blob = new Blob([bytes], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = res.filename || "universal_decor_orders.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      downloadCsvB64(res.csv_b64, res.filename || "universal_decor_orders.csv");
       if (!res.sent_tg) toast(`📥 Excel (CSV) yuklandi (${res.count || 0} ta)`);
     } else if (!res.sent_tg) {
       toast(`⚠️ Bot chatiga yuborilmadi (/start bosib ko'ring)`);
@@ -511,7 +516,8 @@ async function loadProducts() {
 function renderProducts() {
   let list = cache.products;
   if (prodFilter === "unpriced") list = list.filter(p => typeof p.price !== "number" && typeof p.usd !== "number");
-  else if (prodFilter === "oos") list = list.filter(p => p.stock === false);
+  else if (prodFilter === "oos") list = list.filter(p => p.stock === false || (typeof p.stock_qty === "number" && p.stock_qty <= 0));
+  else if (prodFilter === "lowstk") list = list.filter(p => typeof p.stock_qty === "number" && p.stock_qty <= 5);
   else if (prodFilter !== "all") list = list.filter(p => p.cat === prodFilter);
   if (prodQ) {
     const q = prodQ.toLowerCase();
@@ -521,14 +527,16 @@ function renderProducts() {
   const chips = [
     `<button class="chip${prodFilter === "all" ? " on" : ""}" onclick="prodFilter='all';prodLimit=40;renderProducts()">Barchasi (${cache.products.length})</button>`,
     `<button class="chip${prodFilter === "unpriced" ? " on" : ""}" onclick="prodFilter='unpriced';prodLimit=40;renderProducts()">Narxsiz</button>`,
+    `<button class="chip${prodFilter === "lowstk" ? " on" : ""}" onclick="prodFilter='lowstk';prodLimit=40;renderProducts()">📦 Kam qoldiq</button>`,
     `<button class="chip${prodFilter === "oos" ? " on" : ""}" onclick="prodFilter='oos';prodLimit=40;renderProducts()">🔴 Tugagan</button>`,
     ...cache.categories.map(c => `<button class="chip${prodFilter === c.id ? " on" : ""}" onclick="prodFilter='${c.id}';prodLimit=40;renderProducts()">${esc(c.em || "")} ${esc(c.name)}</button>`),
   ].join("");
 
   const shown = list.slice(0, prodLimit);
   const rows = shown.map(p => {
-    const inStock = p.stock !== false;
+    const inStock = p.stock !== false && !(typeof p.stock_qty === "number" && p.stock_qty <= 0);
     const pTxt = typeof p.price === "number" ? fmtSum(p.price) : (typeof p.usd === "number" ? p.usd + " $" : "Kelishiladi");
+    const sqBadge = typeof p.stock_qty === "number" ? ` · <span style="color:${p.stock_qty <= 5 ? "var(--warn)" : "var(--ok)"};font-weight:700">📦 ${p.stock_qty}</span>` : "";
     const fb = p.img && p.img.startsWith("img/custom_") ? ` onerror="this.onerror=null;this.src='${API_BASE}/api/uploads/${esc(p.img.slice(4))}'"` : "";
     const thumbHtml = p.img ? `<img class="thumb" src="${esc(p.img)}"${fb} alt="">` : `<div class="thumb">🏛</div>`;
     return `
@@ -536,7 +544,7 @@ function renderProducts() {
         ${thumbHtml}
         <div style="flex:1;min-width:0">
           <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${inStock ? "🟢" : "🔴"} ${esc(p.name)}</div>
-          <div style="font-size:11px;color:var(--fg-m)"><b>${esc(pTxt)}</b>${p.unit ? " / " + esc(p.unit) : ""} ${p.tag ? "· 🏷 " + esc(p.tag) : ""}</div>
+          <div style="font-size:11px;color:var(--fg-m)"><b>${esc(pTxt)}</b>${p.unit ? " / " + esc(p.unit) : ""}${sqBadge} ${p.tag ? "· 🏷 " + esc(p.tag) : ""}</div>
         </div>
         <div style="display:flex;gap:5px">
           <button class="btn-sm btn-gold" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
@@ -551,9 +559,10 @@ function renderProducts() {
 
   el("app").innerHTML = `
     <div class="wrap">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-        <button class="btn" onclick="openNewProductModal()">➕ Yangi mahsulot</button>
-        <button class="btn btn-navy" onclick="openNewCategoryModal()">🗂 Kategoriya</button>
+      <div class="grid3" style="margin-bottom:10px">
+        <button class="btn" style="padding:10px 6px;font-size:12px" onclick="openNewProductModal()">➕ Mahsulot</button>
+        <button class="btn btn-navy" style="padding:10px 6px;font-size:12px" onclick="openNewCategoryModal()">🗂 Kategoriya</button>
+        <button class="btn btn-gold" style="padding:10px 6px;font-size:12px" onclick="openBulkExcelModal()">📊 Excel narx</button>
       </div>
       <div class="card">
         <input placeholder="🔍 Nomi yoki kodi bilan qidirish..." value="${esc(prodQ)}" oninput="prodQ=this.value;prodLimit=40;renderProducts()" style="margin-bottom:9px">
@@ -563,6 +572,55 @@ function renderProducts() {
         ${moreBtn}
       </div>
     </div>`;
+}
+
+function openBulkExcelModal() {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:6px">📊 Excel (CSV) orqali narx va ombor</h3>
+    <p style="font-size:12px;color:var(--fg-m);margin-bottom:10px">Katalogni yuklab oling, Excel'da narx/qoldiqni yozib saqlang va pastdan yuklang (yoki jadvaldan nusxalab tashlang).</p>
+    <div class="grid2" style="margin-bottom:10px">
+      <button class="btn-sm btn-navy" style="padding:10px" onclick="downloadCatalogCsv('unpriced')">📥 Narxsizlar CSV</button>
+      <button class="btn-sm btn-gold" style="padding:10px" onclick="downloadCatalogCsv('all')">📥 Barchasi CSV</button>
+    </div>
+    <div class="field"><label>CSV faylni tanlash (.csv)</label><input type="file" accept=".csv,.txt" onchange="loadCsvFileIntoBox(this)"></div>
+    <div class="field"><label>Yoki Excel'dan ko'chirib tashlang (ID, Narx, Qoldiq)</label><textarea id="bulkCsvTxt" rows="5" placeholder="ID,Kategoriya,Nomi,Narx,Birlik,Qoldiq&#10;p1,,3D Panel,45000,dona,120"></textarea></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="bulkImpBtn" onclick="submitBulkCsv()">🚀 Yangilash</button>
+      <button class="btn-sm btn-err" onclick="closeModal()">Yopish</button>
+    </div>
+  `);
+}
+
+function loadCsvFileIntoBox(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { if (el("bulkCsvTxt")) el("bulkCsvTxt").value = String(ev.target.result || ""); };
+  r.readAsText(f, "utf-8");
+}
+
+async function downloadCatalogCsv(only) {
+  try {
+    toast("⏳ Katalog tayyorlanmoqda...");
+    const res = await api(`/api/products/export?only=${encodeURIComponent(only)}&send_tg=1`);
+    if (res.sent_tg) toast(`📩 ${res.count} ta mahsulot Telegram chatingizga yuborildi!`);
+    if (res.csv_b64 && (!tg || !tg.initData || !res.sent_tg)) {
+      downloadCsvB64(res.csv_b64, res.filename || "UniversalDecor_Katalog.csv");
+    }
+  } catch (e) { toast("❌ " + e.message); }
+}
+
+async function submitBulkCsv() {
+  const csv_text = (el("bulkCsvTxt")?.value || "").trim();
+  if (!csv_text) { toast("CSV matn yoki fayl kiriting"); return; }
+  el("bulkImpBtn").disabled = true;
+  try {
+    const res = await api("/api/products/bulk-import", { method: "POST", body: JSON.stringify({ csv_text }) });
+    closeModal();
+    const errNote = (res.errors && res.errors.length) ? ` (${res.errors.length} ta xato)` : "";
+    toast(`✅ ${res.updated} ta mahsulot yangilandi${errNote}`);
+    await loadProducts();
+  } catch (e) { toast("❌ " + e.message); if (el("bulkImpBtn")) el("bulkImpBtn").disabled = false; }
 }
 
 function openNewCategoryModal() {
@@ -616,8 +674,9 @@ function openNewProductModal() {
       <div class="field"><label>Narx (25000, 18$ yoki 0)</label><input id="npPrice" placeholder="25000"></div>
       <div class="field"><label>Birlik</label><input id="npUnit" value="dona" placeholder="metr / dona / kv.m"></div>
       <div class="field"><label>Belgi (ixtiyoriy)</label><input id="npTag" placeholder="NEW / HIT"></div>
-      <div class="field"><label>Kod (ixtiyoriy)</label><input id="npId" placeholder="Avto"></div>
+      <div class="field"><label>Ombor qoldig'i (soni)</label><input id="npStockQty" type="number" min="0" placeholder="Cheksiz (bo'sh)"></div>
     </div>
+    <div class="field"><label>Kod (ixtiyoriy)</label><input id="npId" placeholder="Avto"></div>
     <div class="field"><label>O'lcham / tavsif</label><textarea id="npSpecs" rows="2" placeholder="Eni: 80 mm&#10;Uzunligi: 2 m"></textarea></div>
     <div class="field"><label>Rasm yuklash</label><input type="file" accept="image/*" onchange="readCompressedImage(this,'npPrev')"><img id="npPrev" style="display:none;width:90px;height:90px;object-fit:cover;border-radius:10px;margin-top:6px"></div>
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="npSaveBtn" onclick="saveNewProduct()">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
@@ -634,7 +693,7 @@ async function saveNewProduct() {
       body: JSON.stringify({
         cat: el("npCat").value, name, id: el("npId").value.trim(),
         raw_price: el("npPrice").value.trim() || "0", unit: el("npUnit").value.trim() || "dona",
-        tag: el("npTag").value.trim(), specs: el("npSpecs").value.trim(),
+        tag: el("npTag").value.trim(), stock_qty: el("npStockQty")?.value.trim() || "", specs: el("npSpecs").value.trim(),
         ...(pendingImg ? { img_b64: pendingImg.b64, img_ext: pendingImg.ext } : {}),
       }),
     });
@@ -654,7 +713,10 @@ function openEditProductModal(pid) {
       <div class="field"><label>Narx (25000, 18$ yoki 0)</label><input id="epPrice" value="${esc(curPrice)}"></div>
       <div class="field"><label>Birlik</label><input id="epUnit" value="${esc(p.unit || "")}"></div>
     </div>
-    <div class="field"><label>Belgi (HIT, NEW)</label><input id="epTag" value="${esc(p.tag || "")}"></div>
+    <div class="grid2" style="margin-bottom:0">
+      <div class="field"><label>Belgi (HIT, NEW)</label><input id="epTag" value="${esc(p.tag || "")}"></div>
+      <div class="field"><label>Ombor qoldig'i (soni)</label><input id="epStockQty" type="number" min="0" value="${p.stock_qty ?? ""}" placeholder="Cheksiz"></div>
+    </div>
     <div class="field"><label>O'lchamlar</label><textarea id="epSpecs" rows="2">${esc(specsTxt)}</textarea></div>
     <div class="field"><label>Yangi rasm (ixtiyoriy)</label><input type="file" accept="image/*" onchange="readCompressedImage(this,'epPrev')"><img id="epPrev" style="display:none;width:90px;height:90px;object-fit:cover;border-radius:10px;margin-top:6px"></div>
     <div style="display:flex;gap:6px;margin-top:10px">
@@ -673,7 +735,7 @@ async function saveEditProduct(pid) {
       body: JSON.stringify({
         cat: el("epCat").value, name: el("epName").value.trim(),
         raw_price: el("epPrice").value.trim(), unit: el("epUnit").value.trim(),
-        tag: el("epTag").value.trim(), specs: el("epSpecs").value.trim(),
+        tag: el("epTag").value.trim(), stock_qty: el("epStockQty")?.value.trim() ?? "", specs: el("epSpecs").value.trim(),
         ...(pendingImg ? { img_b64: pendingImg.b64, img_ext: pendingImg.ext } : {}),
       }),
     });
@@ -724,6 +786,9 @@ function renderOrders() {
         ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','done')">🏁 Yakuniy tasdiqlash</button>`
         : `<button class="btn-sm btn-navy" onclick="setOrderStatus('${esc(o.order_id)}','pending_client')">${o.status === "pending_client" ? "🔔 Qayta so'rash" : "📦 Mijozdan tasdiq so'rash"}</button>`)
       : "";
+    const pubBtn = cc === 1 && o.client_feedback
+      ? `<button class="btn-sm ${o.review_published ? "btn-ok" : "btn-gold"}" onclick="toggleReviewPublish('${esc(o.order_id)}',${!o.review_published})">${o.review_published ? "📢 Do'konda" : "⭐ Do'konga chiqarish"}</button>`
+      : "";
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer;gap:6px" onclick="toggleOrderDet('${esc(o.order_id)}')">
@@ -738,6 +803,7 @@ function renderOrders() {
           ${o.status === "new" ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','accepted')">✅ Qabul</button>` : ""}
           ${o.status !== "done" && o.status !== "cancelled" ? `<button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button><button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>` : ""}
           ${finishBtn}
+          ${pubBtn}
           <button class="btn-sm btn-navy" onclick="openMsgModal('${esc(o.order_id)}')">💬 Xabar</button>
           ${o.status !== "cancelled" && o.status !== "done" ? `<button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌</button>` : ""}
         </div>
@@ -784,6 +850,13 @@ async function savePrivateModal(oid) {
 async function setOrderStatus(oid, status) {
   try { await api(`/api/orders/${encodeURIComponent(oid)}/status`, { method: "POST", body: JSON.stringify({ status }) }); toast("✅ Status yangilandi"); await loadOrders(); }
   catch (e) { toast("❌ " + e.message); }
+}
+async function toggleReviewPublish(oid, published) {
+  try {
+    const res = await api(`/api/orders/${encodeURIComponent(oid)}/review-publish`, { method: "POST", body: JSON.stringify({ published }) });
+    toast(published ? (res.sync_ok ? "📢 Fikr do'konga chiqarildi!" : "✅ Chop etildi") : "🔒 Do'kondan yashirildi");
+    await loadOrders();
+  } catch (e) { toast("❌ " + e.message); }
 }
 
 /* ─── 4. CHEKLAR (JONLI RASM KO'RISH BILAN) ─── */
