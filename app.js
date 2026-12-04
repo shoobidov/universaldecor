@@ -2,7 +2,8 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=7";
+const IMG_V = "?v=11";
+let STORE_NEWS = [];
 
 /* ---------- state ---------- */
 const store = {
@@ -277,6 +278,14 @@ function renderHome(){
       <div class="adv-c"><div class="i">🛡️</div><div class="t">${t("advQual")}</div></div>
       <div class="adv-c"><div class="i">💬</div><div class="t">${t("advConsult")}</div></div>
     </div>
+
+    ${STORE_NEWS.length ? `
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t"><span class="bar"></span>📰 ${lang==="ru"?"Новости и акции":"Yangiliklar va aksiyalar"}</div></div>
+    </div>
+    <div class="news-strip" id="newsStrip">
+      ${STORE_NEWS.map(n=>`<div class="news-c"><b>✨ ${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join("")}
+    </div>` : ""}
 
     <div class="sec">
       <div class="sec-h"><div class="sec-t"><span class="bar"></span>${t("cats")}</div>
@@ -883,16 +892,59 @@ function applyPriceOverrides(map){
   }
   return changed;
 }
+function applyStoreExtra(extra){
+  if(!extra || typeof extra !== "object") return false;
+  let changed = false;
+  const del = new Set(Array.isArray(extra.deleted_ids) ? extra.deleted_ids : []);
+  if(del.size){
+    for(let i = PRODUCTS.length - 1; i >= 0; i--){
+      if(del.has(PRODUCTS[i].id)){ PRODUCTS.splice(i, 1); changed = true; }
+    }
+  }
+  const ed = extra.edited_products || {};
+  for(const p of PRODUCTS){
+    if(ed[p.id]){ Object.assign(p, ed[p.id]); if(!Array.isArray(p.specs)) p.specs = []; changed = true; }
+  }
+  for(const cp of (extra.custom_products || [])){
+    if(del.has(cp.id)) continue;
+    const idx = PRODUCTS.findIndex(x => x.id === cp.id);
+    const norm = { specs: [], ...cp };
+    if(idx >= 0) PRODUCTS[idx] = { ...PRODUCTS[idx], ...norm };
+    else PRODUCTS.push(norm);
+    changed = true;
+  }
+  if(extra.settings && typeof extra.settings === "object"){
+    const s = extra.settings;
+    for(const k of ["phone","payTg","addr","channelUrl","channelName","igUrl","igName"]){
+      if(s[k]) CONTACT[k] = s[k];
+    }
+    if(s.hours){ T.uz.hoursV = s.hours; T.ru.hoursV = s.hours; }
+    if(s.heroH){ T.uz.heroH = s.heroH; }
+    if(s.heroSub){ T.uz.heroSub = s.heroSub; }
+    applyLangChrome();
+    changed = true;
+  }
+  if(Array.isArray(extra.news)){
+    STORE_NEWS = extra.news;
+    changed = true;
+  }
+  return changed;
+}
 function loadDynamicPrices(){
   try{
-    fetch("prices.json?t=" + Date.now(), { cache: "no-store" })
-      .then(r => r.ok ? r.json() : null)
-      .then(map => {
-        if(map && applyPriceOverrides(map)){
-          refreshAll();
-          if(curTab==="home") renderHome();
-        }
-      }).catch(()=>{});
+    const q = "?t=" + Date.now();
+    Promise.all([
+      fetch("store_extra.json" + q, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch("prices.json" + q, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(([extra, pmap]) => {
+      let changed = false;
+      if(extra && applyStoreExtra(extra)) changed = true;
+      if(pmap && applyPriceOverrides(pmap)) changed = true;
+      if(changed){
+        refreshAll();
+        if(curTab==="home") renderHome();
+      }
+    }).catch(()=>{});
   }catch(e){}
 }
 function openMap(){ try{ if(tg&&tg.openLink){tg.openLink(CONTACT.mapUrl);return;} }catch(e){} window.open(CONTACT.mapUrl,"_blank"); }
