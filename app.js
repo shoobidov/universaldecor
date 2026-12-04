@@ -2,8 +2,11 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=13";
+const IMG_V = "?v=14";
 let STORE_NEWS = [];
+let USD_RATE = 0;
+let ACTIVE_PROMOS = [];
+let appliedPromo = null;
 
 /* ---------- state ---------- */
 const store = {
@@ -221,13 +224,16 @@ const PHci = `<div class="ci-ph"><svg viewBox="0 0 60 60" fill="none"><rect x="1
 
 function priceHtml(p){
   if(typeof p.price === "number") return `<span class="v">${fmtSum(p.price)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}`;
-  if(typeof p.usd === "number") return `<span class="v">${fmtUsd(p.usd)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}`;
+  if(typeof p.usd === "number"){
+    const eq = USD_RATE > 0 ? ` <span class="u">(~${fmtSum(p.usd * USD_RATE)})</span>` : "";
+    return `<span class="v">${fmtUsd(p.usd)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}${eq}`;
+  }
   if(p.priceText) return `<span class="v">${esc(p.priceText)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}`;
   return `<span class="ask">${t("priceAsk")}</span>`;
 }
 function linePriceStr(p, q){
   if(typeof p.price === "number") return fmtSum(p.price * q);
-  if(typeof p.usd === "number") return fmtUsd(p.usd * q);
+  if(typeof p.usd === "number") return fmtUsd(p.usd * q) + (USD_RATE > 0 ? ` (~${fmtSum(p.usd * q * USD_RATE)})` : "");
   if(p.priceText) return p.priceText + (q > 1 ? ` × ${q}` : "");
   return t("priceAsk");
 }
@@ -239,12 +245,17 @@ function calcCartTotals(ids){
     else if(typeof p.usd === "number") sumUsd += p.usd * q;
     else hasAsk = true;
   }
+  if(appliedPromo && appliedPromo.discount_pct){
+    const k = (100 - appliedPromo.discount_pct) / 100;
+    sumUzs = Math.round(sumUzs * k);
+    sumUsd = Number((sumUsd * k).toFixed(2));
+  }
   return { sumUzs, sumUsd, hasAsk };
 }
 function fmtTotals({ sumUzs, sumUsd, hasAsk }){
   const parts = [];
   if(sumUzs > 0) parts.push(fmtSum(sumUzs));
-  if(sumUsd > 0) parts.push(fmtUsd(sumUsd));
+  if(sumUsd > 0) parts.push(fmtUsd(sumUsd) + (USD_RATE > 0 ? ` (~${fmtSum(sumUsd * USD_RATE)})` : ""));
   if(parts.length === 0) return t("priceAsk");
   return parts.join(" + ") + (hasAsk ? " +" : "");
 }
@@ -435,6 +446,7 @@ function openSheet(id){
       <div class="sheet-cat">${c?catEm(c)+" "+catName(c):""}</div>
       <div class="sheet-nm">${esc(p.name)}</div>
       <div class="sheet-pr${isAsk?" ask":""}">${sheetPrHtml}</div>
+      ${p.img?`<button class="cmod-sub" type="button" style="width:100%;margin-bottom:12px;background:rgba(198,163,106,.16);color:var(--gold)" onclick="openWallViz('${esc(p.id)}')">🎨 ${lang==="ru"?"Примерить на стене":"Devorda ko'rish (3D/Foto)"}</button>`:""}
       <div class="specs">${p.specs.map(s=>`<div class="row"><span class="k">${esc(s[0])}</span><span class="v">${esc(s[1])}</span></div>`).join("")}</div>
       ${prodDesc(p)?`<div class="sheet-sec-t">${t("descLabel")}</div><p class="sheet-desc">${esc(prodDesc(p))}</p>`:""}
       ${p.note?`<div class="sheet-note"><span>💡</span><span>${esc(p.note)}</span></div>`:""}
@@ -669,6 +681,11 @@ function renderCheckout(){
       <div class="field"><label>${t("coComment")}</label><textarea id="coComment" rows="2" style="resize:none">${esc(saved.comment||"")}</textarea></div>
       <div class="sec-t" style="font-size:16px;margin:14px 0 10px"><span class="bar"></span>${t("coItems")}</div>
       ${items}
+      <div class="field" style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
+        <div style="flex:1"><label>${lang==="ru"?"Промокод":"Promokod (ixtiyoriy)"}</label><input id="coPromo" value="${esc(appliedPromo?appliedPromo.code:"")}" placeholder="DEKOR10"></div>
+        <button class="cmod-sub" type="button" style="padding:11px 14px" onclick="applyCartPromo()">${lang==="ru"?"Применить":"Qo'llash"}</button>
+      </div>
+      ${appliedPromo?`<div style="font-size:12px;color:#10B981;font-weight:700;margin-bottom:6px">🎟 ${esc(appliedPromo.code)} (-${appliedPromo.discount_pct}%)</div>`:""}
       <div class="cart-tot" style="padding:4px 2px"><span>${t("total")}</span><b>${fmtTotals(totals)}</b></div>
       ${totals.hasAsk?`<div class="cart-note" style="margin-bottom:12px">${t("cartNote")}</div>`:""}
       <button class="btn-primary" id="coSubmit" style="margin-bottom:20px">🚀 ${t("coSubmit")}</button>
@@ -676,10 +693,26 @@ function renderCheckout(){
   el("coSubmit").addEventListener("click", submitOrder);
 }
 
+function applyCartPromo(){
+  const raw = (el("coPromo").value||"").trim().toUpperCase();
+  if(!raw){ appliedPromo = null; renderCheckout(); return; }
+  const found = ACTIVE_PROMOS.find(p => p.code.toUpperCase() === raw);
+  if(!found){ toast(lang==="ru"?"Промокод не найден":"Promokod topilmadi"); appliedPromo = null; return; }
+  const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id));
+  appliedPromo = null;
+  const baseSum = calcCartTotals(ids).sumUzs;
+  if(found.min_sum > 0 && baseSum < found.min_sum){
+    toast(`Min: ${fmtSum(found.min_sum)}`); return;
+  }
+  appliedPromo = found;
+  toast(`✅ -${found.discount_pct}% chegirma!`);
+  renderCheckout();
+}
+
 function buildOrderChatText(order){
   const lines = order.items.map(it => {
     const ptxt = it.price ? (typeof it.price === "number" ? fmtSum(it.price) : it.price) : t("priceAsk");
-    return `• ${it.name} — ${it.qty} × ${ptxt}`;
+    return `• ${it.name} × ${it.qty} = ${ptxt}`;
   });
   return [
     `#BUYURTMA №${order.id}`,
@@ -687,6 +720,7 @@ function buildOrderChatText(order){
     `📞 ${order.phone}`,
     order.addr ? `📍 ${order.addr}` : null,
     order.comment ? `💬 ${order.comment}` : null,
+    order.promo ? `🎟 Promokod ${order.promo}` : null,
     ``,
     ...lines,
     ``,
@@ -714,6 +748,7 @@ function submitOrder(){
     id: Date.now().toString().slice(-6),
     date: now.toLocaleDateString("ru-RU") + " " + now.toTimeString().slice(0,5),
     name, phone, addr, comment, items,
+    promo: appliedPromo ? appliedPromo.code : "",
     sum: totals.sumUzs, sumUsd: totals.sumUsd,
     total: totalStr, lang
   };
@@ -895,6 +930,16 @@ function applyPriceOverrides(map){
 function applyStoreExtra(extra){
   if(!extra || typeof extra !== "object") return false;
   let changed = false;
+  const delC = new Set(Array.isArray(extra.deleted_cats) ? extra.deleted_cats : []);
+  if(delC.size){
+    for(let i = CATEGORIES.length - 1; i >= 0; i--){
+      if(delC.has(CATEGORIES[i].id)){ CATEGORIES.splice(i, 1); changed = true; }
+    }
+  }
+  for(const cc of (extra.custom_categories || [])){
+    if(delC.has(cc.id)) continue;
+    if(!CATEGORIES.some(c => c.id === cc.id)){ CATEGORIES.push(cc); changed = true; }
+  }
   const del = new Set(Array.isArray(extra.deleted_ids) ? extra.deleted_ids : []);
   if(del.size){
     for(let i = PRODUCTS.length - 1; i >= 0; i--){
@@ -918,6 +963,7 @@ function applyStoreExtra(extra){
     for(const k of ["phone","payTg","addr","channelUrl","channelName","igUrl","igName"]){
       if(s[k]) CONTACT[k] = s[k];
     }
+    if(s.usdRate && !isNaN(Number(s.usdRate))) USD_RATE = Number(s.usdRate);
     if(s.hours){ T.uz.hoursV = s.hours; T.ru.hoursV = s.hours; }
     if(s.heroH){ T.uz.heroH = s.heroH; }
     if(s.heroSub){ T.uz.heroSub = s.heroSub; }
@@ -928,7 +974,54 @@ function applyStoreExtra(extra){
     STORE_NEWS = extra.news;
     changed = true;
   }
+  if(Array.isArray(extra.active_promos)){
+    ACTIVE_PROMOS = extra.active_promos;
+  }
   return changed;
+}
+
+/* ─── Wall Canvas Visualizer ─── */
+let vizProdImg = null, vizBgImg = null, vizRoomTheme = "warm";
+function openWallViz(pid){
+  const p = prod(pid); if(!p || !p.img) return;
+  el("vizTitle").textContent = "🎨 " + p.name;
+  vizProdImg = new Image(); vizProdImg.onload = drawViz; vizProdImg.src = imgUrl(p.img);
+  el("vizOv").classList.add("on"); syncBackButton(); drawViz();
+}
+function closeViz(){ el("vizOv").classList.remove("on"); syncBackButton(); }
+function setVizRoom(mode){ vizRoomTheme = mode; vizBgImg = null; drawViz(); }
+function uploadVizBg(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const r = new FileReader(); r.onload = ev => { const im = new Image(); im.onload = () => { vizBgImg = im; drawViz(); }; im.src = ev.target.result; }; r.readAsDataURL(f);
+}
+function drawViz(){
+  const cvs = el("vizCanvas"); if(!cvs) return;
+  const ctx = cvs.getContext("2d"), W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+  if(vizBgImg){
+    ctx.drawImage(vizBgImg, 0, 0, W, H);
+  } else {
+    const grd = ctx.createLinearGradient(0, 0, 0, H);
+    if(vizRoomTheme === "dark"){ grd.addColorStop(0, "#1A2538"); grd.addColorStop(1, "#0E1726"); }
+    else { grd.addColorStop(0, "#EFEAE0"); grd.addColorStop(1, "#DED6C5"); }
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = vizRoomTheme === "dark" ? "#0A101B" : "#C6A36A";
+    ctx.fillRect(0, H - 56, W, 56); // floor strip
+  }
+  if(vizProdImg && vizProdImg.complete && vizProdImg.naturalWidth){
+    const sz = Number(el("vizScale")?.value || 110);
+    const alpha = Number(el("vizAlpha")?.value || 92) / 100;
+    const cols = Math.min(6, Math.max(1, Math.floor((W - 80) / sz)));
+    const rows = Math.min(3, Math.max(1, Math.floor((H - 110) / sz)));
+    const startX = (W - cols * sz) / 2, startY = (H - 56 - rows * sz) / 2;
+    ctx.save(); ctx.globalAlpha = alpha;
+    for(let r = 0; r < rows; r++){
+      for(let c = 0; c < cols; c++){
+        ctx.drawImage(vizProdImg, startX + c * sz, startY + r * sz, sz - 2, sz - 2);
+      }
+    }
+    ctx.restore();
+  }
 }
 function loadDynamicPrices(){
   try{
@@ -1003,6 +1096,7 @@ function init(){
   el("ustaSendBtn").addEventListener("click",submitUsta);
 
   try{ tg.BackButton.onClick(()=>{
+    if(el("vizOv") && el("vizOv").classList.contains("on")){ closeViz(); return; }
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
     if(el("ustaOv").classList.contains("on")){ closeUsta(); return; }
     if(el("callOv").classList.contains("on")){ closeTel(); return; }

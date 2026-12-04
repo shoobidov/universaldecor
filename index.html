@@ -526,9 +526,28 @@ a{color:inherit;text-decoration:none}
   </div>
 </div>
 
+<div class="cmod-ov" id="vizOv" onclick="closeViz()">
+  <div class="cmod" style="max-width:420px;text-align:left" onclick="event.stopPropagation()">
+    <h3 id="vizTitle" style="font-size:16px;margin-bottom:8px">🎨 Devorda ko'rish</h3>
+    <canvas id="vizCanvas" width="640" height="440" style="width:100%;border-radius:12px;background:#e8e2d6;margin-bottom:10px;display:block"></canvas>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <label style="font-size:11px;color:var(--fg-m);white-space:nowrap">O'lcham:</label>
+      <input type="range" id="vizScale" min="40" max="220" value="110" oninput="drawViz()" style="flex:1">
+      <label style="font-size:11px;color:var(--fg-m);white-space:nowrap">Shaffoflik:</label>
+      <input type="range" id="vizAlpha" min="35" max="100" value="92" oninput="drawViz()" style="width:80px">
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      <button class="cmod-sub" type="button" style="flex:1;padding:8px;font-size:12px" onclick="setVizRoom('warm')">🛋 Krem devor</button>
+      <button class="cmod-sub" type="button" style="flex:1;padding:8px;font-size:12px" onclick="setVizRoom('dark')">🌙 To'q xona</button>
+      <label class="cmod-sub" style="flex:1;padding:8px;font-size:12px;cursor:pointer">📷 Xonam rasmi<input type="file" accept="image/*" style="display:none" onchange="uploadVizBg(this)"></label>
+    </div>
+    <button class="cmod-sub" type="button" style="width:100%" onclick="closeViz()">Yopish</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
-<script src="products.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="products.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

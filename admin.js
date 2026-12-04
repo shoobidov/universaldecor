@@ -1,19 +1,19 @@
 "use strict";
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 const params = new URLSearchParams(location.search);
-const API_BASE = (params.get("api") || localStorage.getItem("ud_api_base") || "").replace(/\/+$/, "");
+let API_BASE = (params.get("api") || localStorage.getItem("ud_api_base") || "").replace(/\/+$/, "");
 if (params.get("api")) localStorage.setItem("ud_api_base", API_BASE);
 
 let token = localStorage.getItem("ud_admin_token") || "";
 let adminInfo = JSON.parse(localStorage.getItem("ud_admin_info") || "null");
 let curTab = "stats";
-let sysSub = "team"; // team | drivers | stickers | store | topics
+let sysSub = "team"; // team | drivers | stickers | promos | store | topics
 let prodQ = "";
 let prodFilter = "all";
 let prodLimit = 40;
 let orderFilter = "all";
 let expandedOrders = new Set();
-let cache = { stats: null, products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {} };
+let cache = { stats: null, products: [], categories: [], orders: [], payments: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
 let pendingImg = null;
 
 const el = id => document.getElementById(id);
@@ -37,8 +37,17 @@ function toast(msg) {
   t._t = setTimeout(() => t.classList.remove("on"), 2500);
 }
 
-function openModal(html) { pendingImg = null; el("modBox").innerHTML = html; el("modOv").classList.add("on"); }
-function closeModal() { pendingImg = null; el("modOv").classList.remove("on"); el("modBox").innerHTML = ""; }
+function syncAdminBackBtn() {
+  try {
+    if (!tg || !tg.BackButton) return;
+    const modOpen = el("modOv") && el("modOv").classList.contains("on");
+    if (modOpen || curTab !== "stats") tg.BackButton.show();
+    else tg.BackButton.hide();
+  } catch (e) {}
+}
+
+function openModal(html) { pendingImg = null; el("modBox").innerHTML = html; el("modOv").classList.add("on"); syncAdminBackBtn(); }
+function closeModal() { pendingImg = null; el("modOv").classList.remove("on"); el("modBox").innerHTML = ""; syncAdminBackBtn(); }
 
 function readCompressedImage(fileInput, previewId) {
   const file = fileInput.files && fileInput.files[0];
@@ -66,11 +75,35 @@ function readCompressedImage(fileInput, previewId) {
   reader.readAsDataURL(file);
 }
 
+async function refreshApiBaseFromStore() {
+  try {
+    const r = await fetch("store_extra.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return false;
+    const extra = await r.json();
+    const fresh = String(extra?.api_url || "").replace(/\/+$/, "");
+    if (fresh && fresh !== API_BASE) {
+      API_BASE = fresh;
+      localStorage.setItem("ud_api_base", API_BASE);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 async function api(path, opts = {}) {
+  if (!API_BASE) await refreshApiBaseFromStore();
   if (!API_BASE) throw new Error("API manzili topilmadi (/panel orqali oching)");
   const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
   if (token) headers["Authorization"] = "Bearer " + token;
-  const r = await fetch(API_BASE + path, { ...opts, headers });
+  let r;
+  try {
+    r = await fetch(API_BASE + path, { ...opts, headers });
+  } catch (err) {
+    if (!opts._retried && await refreshApiBaseFromStore()) {
+      return api(path, { ...opts, _retried: true });
+    }
+    throw new Error("Serverga ulanib bo'lmadi. Botda /panel buyrug'ini qayta yuboring");
+  }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/api/login" && path !== "/api/auth/setup") {
     logout();
@@ -176,11 +209,29 @@ function enterPanel() {
   el("logoutBtn").style.display = "block";
   el("refreshBtn").style.display = "block";
   el("hdrSub").textContent = adminInfo ? ("👤 " + adminInfo.username) : "Admin";
+  if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 30000);
   goTab(curTab);
+}
+
+async function silentAutoRefresh() {
+  if (!token) return;
+  if (el("modOv")?.classList.contains("on")) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  try {
+    if (curTab === "orders") await loadOrders();
+    else if (curTab === "payments") await loadPayments();
+    else if (curTab === "stats") await loadStats();
+    else {
+      const sRes = await api("/api/stats");
+      if (sRes?.stats) updateNavBadges(sRes.stats);
+    }
+  } catch (_) {}
 }
 
 async function goTab(tab) {
   curTab = tab;
+  syncAdminBackBtn();
   el("hdrTitle").textContent = TAB_TITLES[tab] || "Admin";
   document.querySelectorAll(".nb").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   el("app").innerHTML = `<div class="wrap"><div class="card" style="text-align:center;color:var(--fg-m);padding:28px">Yuklanmoqda...</div></div>`;
@@ -326,18 +377,62 @@ function renderProducts() {
       </div>`;
   }).join("") || `<div style="text-align:center;color:var(--fg-m);padding:16px">Hech narsa topilmadi</div>`;
 
+  const activeCat = cache.categories.find(c => c.id === prodFilter);
+  const catBar = activeCat ? `<div class="row" style="margin-bottom:8px;background:var(--surf2);padding:8px 10px;border-radius:10px"><span style="font-size:12px"><b>${esc(activeCat.em || "")} ${esc(activeCat.name)}</b></span><button class="btn-sm btn-err" onclick="deleteCategory('${esc(activeCat.id)}','${esc(activeCat.name)}')">🗑 Kategoriyani o'chirish</button></div>` : "";
   const moreBtn = list.length > prodLimit ? `<button class="btn-sm btn-navy" style="width:100%;margin-top:8px;padding:10px" onclick="prodLimit+=40;renderProducts()">Yana ko'rish (${list.length - prodLimit} ta qoldi)</button>` : "";
 
   el("app").innerHTML = `
     <div class="wrap">
-      <button class="btn" style="margin-bottom:10px" onclick="openNewProductModal()">➕ Yangi mahsulot qo'shish</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+        <button class="btn" onclick="openNewProductModal()">➕ Yangi mahsulot</button>
+        <button class="btn btn-navy" onclick="openNewCategoryModal()">🗂 Kategoriya</button>
+      </div>
       <div class="card">
         <input placeholder="🔍 Nomi yoki kodi bilan qidirish..." value="${esc(prodQ)}" oninput="prodQ=this.value;prodLimit=40;renderProducts()" style="margin-bottom:9px">
         <div class="chips">${chips}</div>
+        ${catBar}
         ${rows}
         ${moreBtn}
       </div>
     </div>`;
+}
+
+function openNewCategoryModal() {
+  openModal(`
+    <h3>🗂 Yangi kategoriya</h3>
+    <div class="grid2">
+      <div class="field"><label>Emoji</label><input id="cEm" value="✨" placeholder="🏛"></div>
+      <div class="field"><label>Nomi (O'zbekcha) *</label><input id="cName" placeholder="Masalan: Dekor panellar"></div>
+    </div>
+    <div class="field"><label>Ruscha nomi (ixtiyoriy)</label><input id="cRu" placeholder="Декор панели"></div>
+    <div class="field"><label>Rasm (ixtiyoriy)</label><input type="file" accept="image/*" onchange="readCompressedImage(this,'cPrev')"><img id="cPrev" class="img-prev"></div>
+    <div class="mod-actions">
+      <button class="btn btn-navy" onclick="closeModal()">Bekor</button>
+      <button class="btn" onclick="saveNewCategory()">Saqlash</button>
+    </div>`);
+}
+
+async function saveNewCategory() {
+  const name = el("cName").value.trim(), em = el("cEm").value.trim() || "✨", ru = el("cRu").value.trim();
+  if (!name) { toast("Kategoriya nomini kiriting"); return; }
+  try {
+    const body = { name, em, ru };
+    if (pendingImg) { body.image_b64 = pendingImg.b64; body.image_ext = pendingImg.ext; }
+    const res = await api("/api/categories", { method: "POST", body: JSON.stringify(body) });
+    closeModal();
+    toast(res.sync_ok ? "✅ Kategoriya GitHub'ga qo'shildi" : "✅ Kategoriya qo'shildi");
+    await loadProducts();
+  } catch (e) { toast("❌ " + e.message); }
+}
+
+async function deleteCategory(cid, name) {
+  if (!confirm(`"${name}" kategoriyasini o'chirilsinmi?`)) return;
+  try {
+    await api(`/api/categories/${encodeURIComponent(cid)}`, { method: "DELETE" });
+    prodFilter = "all";
+    toast("🗑 Kategoriya o'chirildi");
+    await loadProducts();
+  } catch (e) { toast("❌ " + e.message); }
 }
 
 function catOptionsHtml(sel) {
@@ -554,13 +649,14 @@ const STICKER_EVENT_LABELS = {
 };
 
 async function loadDepts() {
-  const [res, tres, dres, sres, stRes] = await Promise.all([
-    api("/api/departments"), api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/store-settings"),
+  const [res, tres, dres, sres, prRes, stRes] = await Promise.all([
+    api("/api/departments"), api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/promos"), api("/api/store-settings"),
   ]);
   cache.departments = res.departments || [];
   cache.topics = tres.topics || {};
   cache.drivers = dres.drivers || [];
   cache.stickers = sres || {};
+  cache.promos = (prRes && prRes.promos) || [];
   cache.storeSettings = (stRes && stRes.settings) || {};
   renderSystemTab();
 }
@@ -568,7 +664,7 @@ async function loadDepts() {
 function renderSystemTab() {
   const subTabs = [
     ["team", "🏢 Jamoa"], ["drivers", "🚛 Haydovchilar"], ["stickers", "🎨 Stikerlar"],
-    ["store", "🏪 Do'kon"], ["topics", "🧵 Mavzu & Parol"],
+    ["promos", "🎟 Promokodlar"], ["store", "🏪 Do'kon"], ["topics", "🧵 Mavzu & Parol"],
   ];
   const chips = subTabs.map(([k, l]) => `<button class="chip${sysSub === k ? " on" : ""}" onclick="sysSub='${k}';renderSystemTab()">${l}</button>`).join("");
 
@@ -624,6 +720,34 @@ function renderSystemTab() {
         ${stkPreviewStrip}
         ${stkRows}
       </div>`;
+  } else if (sysSub === "promos") {
+    const pRows = (cache.promos || []).map(p => {
+      const badge = p.active ? `<span class="badge b-ok">Faol</span>` : `<span class="badge b-err">Tugagan</span>`;
+      const lim = p.max_uses ? ` / ${p.max_uses}` : "";
+      return `
+        <div class="row">
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:800;font-size:13px">🎟 ${esc(p.code)} · <span style="color:var(--gold)">-${p.discount_pct}%</span> ${badge}</div>
+            <div style="font-size:11px;color:var(--fg-m)">Min: ${fmtSum(p.min_sum || 0)} · Ishlatildi: ${p.used_count || 0}${lim}</div>
+          </div>
+          <button class="btn-sm btn-err" onclick="delPromo('${esc(p.code)}')">🗑</button>
+        </div>`;
+    }).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha promokodlar yo'q</div>`;
+    body = `
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">➕ Yangi promokod yaratish</b>
+        <div class="grid2" style="margin-bottom:8px">
+          <div class="field"><label>Kod *</label><input id="prCode" placeholder="BAHOR10" style="text-transform:uppercase"></div>
+          <div class="field"><label>Chegirma (%) *</label><input id="prPct" type="number" min="1" max="90" placeholder="10"></div>
+          <div class="field"><label>Min. buyurtma (so'm)</label><input id="prMin" type="number" min="0" placeholder="500000"></div>
+          <div class="field"><label>Maks. ishlatish (0=cheksiz)</label><input id="prMax" type="number" min="0" placeholder="0"></div>
+        </div>
+        <button class="btn" onclick="addPromo()">➕ Promokod qo'shish</button>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">🎟 Mavjud promokodlar (${(cache.promos || []).length})</b>
+        ${pRows}
+      </div>`;
   } else if (sysSub === "store") {
     const ss = cache.storeSettings || {};
     body = `
@@ -636,6 +760,7 @@ function renderSystemTab() {
           <div class="field"><label>Manzil</label><input id="ssAddr" value="${esc(ss.addr || "Intilish 19, Qibray tumani")}"></div>
           <div class="field"><label>Telegram kanal</label><input id="ssChan" value="${esc(ss.channelName || "@Universaldecoruzb")}"></div>
           <div class="field"><label>Instagram</label><input id="ssIg" value="${esc(ss.igName || "universaldecor.uz")}"></div>
+          <div class="field"><label>💵 Dollar kursi (so'm)</label><input id="ssUsdRate" type="number" min="0" value="${esc(ss.usdRate || "")}" placeholder="12900"></div>
         </div>
         <div class="field"><label>Bosh sahifa sarlavha</label><input id="ssHeroH" value="${esc(ss.heroH || "")}" placeholder="Interyeringizga nafislik"></div>
         <button class="btn" onclick="saveStoreSettings()">Saqlash (GitHub)</button>
@@ -677,9 +802,25 @@ async function toggleStickers(enabled) {
   try { await api("/api/stickers/toggle", { method: "POST", body: JSON.stringify({ enabled }) }); toast(enabled ? "🟢 Yoqildi" : "🔴 O'chirildi"); await loadDepts(); }
   catch (e) { toast("❌ " + e.message); }
 }
+async function addPromo() {
+  const code = el("prCode").value.trim().toUpperCase();
+  const discount_pct = Number(el("prPct").value || 0);
+  const min_sum = Number(el("prMin").value || 0);
+  const max_uses = parseInt(el("prMax").value || "0", 10) || 0;
+  if (code.length < 2 || discount_pct <= 0 || discount_pct > 90) { toast("Kod (kamida 2 belgi) va chegirma (1–90%) kiriting"); return; }
+  try {
+    const res = await api("/api/promos", { method: "POST", body: JSON.stringify({ code, discount_pct, min_sum, max_uses }) });
+    toast(res.sync_ok ? "✅ Promokod GitHub'ga saqlandi" : "✅ Promokod qo'shildi");
+    await loadDepts();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function delPromo(code) {
+  try { await api(`/api/promos/${encodeURIComponent(code)}`, { method: "DELETE" }); toast("🗑 O'chirildi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
+}
 async function saveStoreSettings() {
   const ch = el("ssChan").value.trim(), ig = el("ssIg").value.trim();
-  const body = { phone: el("ssPhone").value.trim(), payTg: el("ssPayTg").value.trim(), hours: el("ssHours").value.trim(), addr: el("ssAddr").value.trim(), channelName: ch, channelUrl: ch ? ("https://t.me/" + ch.replace("@", "")) : "", igName: ig, igUrl: ig ? ("https://instagram.com/" + ig.replace("@", "")) : "", heroH: el("ssHeroH").value.trim() };
+  const body = { phone: el("ssPhone").value.trim(), payTg: el("ssPayTg").value.trim(), hours: el("ssHours").value.trim(), addr: el("ssAddr").value.trim(), channelName: ch, channelUrl: ch ? ("https://t.me/" + ch.replace("@", "")) : "", igName: ig, igUrl: ig ? ("https://instagram.com/" + ig.replace("@", "")) : "", heroH: el("ssHeroH").value.trim(), usdRate: el("ssUsdRate").value.trim() };
   try { const res = await api("/api/store-settings", { method: "POST", body: JSON.stringify(body) }); toast(res.sync_ok ? "✅ GitHub'ga saqlandi" : "✅ Saqlandi"); }
   catch (e) { toast("❌ " + e.message); }
 }
@@ -701,7 +842,17 @@ async function delStaff(id) { try { await api(`/api/staff/${id}`, { method: "DEL
 async function changePwd() { const old_password = el("oldPwd").value, new_password = el("newPwd").value; try { await api("/api/password", { method: "POST", body: JSON.stringify({ old_password, new_password }) }); toast("✅ Parol yangilandi"); el("oldPwd").value = ""; el("newPwd").value = ""; } catch (e) { toast("❌ " + e.message); } }
 
 (async function init() {
-  try { if (tg) { tg.ready(); tg.expand(); if (tg.colorScheme === "dark") document.documentElement.classList.add("dark"); } } catch (e) {}
+  try {
+    if (tg) {
+      tg.ready(); tg.expand();
+      if (tg.colorScheme === "dark") document.documentElement.classList.add("dark");
+      if (tg.BackButton) tg.BackButton.onClick(() => {
+        if (el("modOv") && el("modOv").classList.contains("on")) closeModal();
+        else if (curTab !== "stats") goTab("stats");
+        else tg.close();
+      });
+    }
+  } catch (e) {}
   if (token) { enterPanel(); return; }
   try {
     const st = await api("/api/auth/status", { method: "POST", body: JSON.stringify({ initData: tg ? tg.initData : "" }) });
