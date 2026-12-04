@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Universal Decor — Admin Panel</title>
+<title>Universal Decor — Admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:#F6F2EA;--card:#FFFFFF;--fg:#111827;--fg-m:#6B7280;--navy:#0E1726;--gold:#C6A36A;--gold2:#E5C17D;--brd:#E5DFD3;--ok:#10B981;--err:#EF4444;--warn:#F59E0B}
-html.dark{--bg:#0E1420;--card:#161F30;--fg:#F3F4F6;--fg-m:#9CA3AF;--brd:#263248}
+:root{--bg:#F6F2EA;--card:#FFFFFF;--surf2:#EFEAE0;--fg:#111827;--fg-m:#6B7280;--navy:#0E1726;--gold:#C6A36A;--gold2:#E5C17D;--brd:#E5DFD3;--ok:#10B981;--err:#EF4444;--warn:#F59E0B;--info:#3B82F6}
+html.dark{--bg:#0E1420;--card:#161F30;--surf2:#1E293D;--fg:#F3F4F6;--fg-m:#9CA3AF;--brd:#263248}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;padding-bottom:78px}
-.hdr{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(198,163,106,.25)}
+.hdr{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(198,163,106,.28)}
 .hdr-l{display:flex;align-items:center;gap:10px}
 .hdr-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--gold),var(--gold2));color:var(--navy);font-weight:800;display:grid;place-items:center;font-size:14px}
 .hdr-t{font-size:15px;font-weight:700;line-height:1.2}
 .hdr-s{font-size:11px;color:var(--gold2)}
-.hdr-btn{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:10px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
-.login-wrap{max-width:380px;margin:48px auto;padding:0 16px}
-.card{background:var(--card);border:1px solid var(--brd);border-radius:16px;padding:15px;margin-bottom:12px;box-shadow:0 4px 16px rgba(0,0,0,.04)}
+.hdr-r{display:flex;align-items:center;gap:6px}
+.hdr-btn{background:rgba(255,255,255,.11);color:#fff;border:0;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.login-wrap{max-width:380px;margin:44px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--brd);border-radius:16px;padding:14px;margin-bottom:11px;box-shadow:0 4px 16px rgba(0,0,0,.04)}
 .login-card{padding:24px 20px;text-align:center}
 .login-ic{width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,var(--navy),#1B2A44);color:var(--gold2);font-size:24px;display:grid;place-items:center;margin:0 auto 12px;border:1px solid var(--gold)}
 .field{text-align:left;margin-bottom:10px}
@@ -32,26 +33,33 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 .btn-gold{background:rgba(198,163,106,.22);color:var(--gold)}
 .err-txt{color:var(--err);font-size:12px;margin-top:8px;min-height:16px}
 .wrap{max-width:740px;margin:0 auto;padding:12px 14px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:11px}
 .kpi{background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:12px}
-.kpi b{display:block;font-size:19px;color:var(--gold)}
+.kpi b{display:block;font-size:18px;color:var(--gold);line-height:1.25}
 .kpi span{font-size:11px;color:var(--fg-m)}
-.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--brd)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--brd)}
 .row:last-child{border-bottom:0}
-.badge{display:inline-block;padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700}
+.thumb{width:46px;height:46px;border-radius:10px;object-fit:cover;background:var(--surf2);flex-shrink:0;border:1px solid var(--brd);display:grid;place-items:center;font-size:18px;color:var(--gold)}
+.badge{display:inline-block;padding:3px 9px;border-radius:8px;font-size:11px;font-weight:700}
+.b-new{background:rgba(59,130,246,.15);color:var(--info)}
 .b-ok{background:rgba(16,185,129,.15);color:var(--ok)}
 .b-err{background:rgba(239,68,68,.15);color:var(--err)}
 .b-warn{background:rgba(245,158,11,.15);color:var(--warn)}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}
-.chip{white-space:nowrap;padding:6px 11px;border-radius:99px;border:1px solid var(--brd);background:var(--card);color:var(--fg);font-size:12px;font-weight:600;cursor:pointer}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;padding:7px 12px;border-radius:99px;border:1px solid var(--brd);background:var(--card);color:var(--fg);font-size:12px;font-weight:600;cursor:pointer}
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-.bnav{position:fixed;bottom:0;left:0;right:0;z-index:25;background:var(--card);border-top:1px solid var(--brd);display:flex;justify-content:space-around;padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
-.nb{flex:1;background:0;border:0;color:var(--fg-m);font-size:10px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;cursor:pointer}
+.ord-det{font-size:12px;color:var(--fg-m);background:var(--surf2);border-radius:10px;padding:8px 10px;margin:7px 0;white-space:pre-line;line-height:1.45}
+.pay-img{width:100%;max-height:210px;object-fit:contain;background:var(--surf2);border-radius:11px;margin-bottom:8px;border:1px solid var(--brd);cursor:zoom-in}
+.bnav{position:fixed;bottom:0;left:0;right:0;z-index:25;background:var(--card);border-top:1px solid var(--brd);display:flex;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.nb{position:relative;flex:1;background:0;border:0;color:var(--fg-m);font-size:10px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;cursor:pointer}
 .nb.on{color:var(--gold)}
-.nb i{font-style:normal;font-size:17px}
+.nb i{font-style:normal;font-size:18px}
+.nb-bdg{position:absolute;top:1px;right:calc(50% - 18px);background:var(--err);color:#fff;font-size:9px;font-weight:800;min-width:16px;height:16px;border-radius:99px;display:grid;place-items:center;padding:0 4px}
 .toast{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:80;border:1px solid var(--gold)}
 .toast.on{opacity:1}
-.mod-ov{position:fixed;inset:0;background:rgba(0,0,0,.58);z-index:60;display:none;align-items:center;justify-content:center;padding:14px}
+.mod-ov{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:60;display:none;align-items:center;justify-content:center;padding:14px}
 .mod-ov.on{display:flex}
 .mod{width:100%;max-width:420px;max-height:88vh;overflow-y:auto;background:var(--card);border:1px solid var(--brd);border-radius:16px;padding:16px}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0;cursor:pointer}
@@ -63,26 +71,28 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
   <div class="hdr-l">
     <div class="hdr-logo">UD</div>
     <div>
-      <div class="hdr-t">Universal Decor</div>
-      <div class="hdr-s" id="hdrSub">Admin Panel GUI</div>
+      <div class="hdr-t" id="hdrTitle">Universal Decor</div>
+      <div class="hdr-s" id="hdrSub">Admin Panel</div>
     </div>
   </div>
-  <button class="hdr-btn" id="logoutBtn" style="display:none" onclick="logout()">Chiqish</button>
+  <div class="hdr-r">
+    <button class="hdr-btn" id="refreshBtn" style="display:none" onclick="goTab(curTab)" aria-label="Refresh">🔄</button>
+    <button class="hdr-btn" id="logoutBtn" style="display:none" onclick="logout()">Chiqish</button>
+  </div>
 </header>
 
 <main id="app"></main>
 
 <nav class="bnav" id="bnav" style="display:none">
-  <button class="nb on" data-t="stats" onclick="goTab('stats')"><i>📊</i><span>Statistika</span></button>
-  <button class="nb" data-t="products" onclick="goTab('products')"><i>📦</i><span>Mahsulot</span></button>
-  <button class="nb" data-t="orders" onclick="goTab('orders')"><i>🧾</i><span>Zakazlar</span></button>
-  <button class="nb" data-t="payments" onclick="goTab('payments')"><i>💳</i><span>Cheklar</span></button>
-  <button class="nb" data-t="news" onclick="goTab('news')"><i>📰</i><span>Yangilik</span></button>
-  <button class="nb" data-t="depts" onclick="goTab('depts')"><i>⚙️</i><span>Sozlama</span></button>
+  <button class="nb on" data-t="stats" onclick="goTab('stats')"><i>📊</i><span>Boshqaruv</span></button>
+  <button class="nb" data-t="products" onclick="goTab('products')"><i>📦</i><span>Mahsulotlar</span></button>
+  <button class="nb" data-t="orders" onclick="goTab('orders')"><i>🧾</i><span>Zakazlar</span><span class="nb-bdg" id="bdgOrd" style="display:none">0</span></button>
+  <button class="nb" data-t="payments" onclick="goTab('payments')"><i>💳</i><span>Cheklar</span><span class="nb-bdg" id="bdgPay" style="display:none">0</span></button>
+  <button class="nb" data-t="depts" onclick="goTab('depts')"><i>⚙️</i><span>Tizim</span></button>
 </nav>
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=11"></script>
+<script src="admin.js?v=12"></script>
 </body>
 </html>
