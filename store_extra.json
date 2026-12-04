@@ -6,5 +6,15 @@
   "deleted_ids": [],
   "settings": {},
   "news": [],
-  "api_url": "https://upon-arch-plasma-ext.trycloudflare.com"
+  "api_url": "https://upon-arch-plasma-ext.trycloudflare.com",
+  "active_promos": [],
+  "public_reviews": [
+    {
+      "oid": "691963",
+      "name": "qweryui",
+      "rating": 5,
+      "feedback": "zor",
+      "date": "2026-12-04"
+    }
+  ]
 }
