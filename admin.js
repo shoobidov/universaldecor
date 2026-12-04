@@ -164,11 +164,13 @@ async function loadStats() {
     <div class="wrap">
       <div class="grid2">
         <div class="kpi"><b>${s.orders_today} / ${s.orders_total}</b><span>📦 Buyurtma (bugun/jami)</span></div>
-        <div class="kpi"><b>${s.usta_today} / ${s.usta_total}</b><span>🛠 Usta (bugun/jami)</span></div>
+        <div class="kpi"><b>${s.orders_shipping || 0} / ${s.orders_done}</b><span>🚚 Yo'lda / Yetkazildi</span></div>
+        <div class="kpi"><b>${s.yandex_count || 0} / ${s.private_count || 0}</b><span>🚕 Yandex / 🚚 Xususiy</span></div>
         <div class="kpi"><b>${fmtSum(s.sum_uzs)}</b><span>💰 So'm tushum</span></div>
         <div class="kpi"><b>${s.sum_usd} $</b><span>💵 Dollar tushum</span></div>
         <div class="kpi"><b>${s.pay_pending} / ${s.pay_approved}</b><span>💳 Chek (jarayonda/OK)</span></div>
         <div class="kpi"><b>${s.depts} / ${s.staff}</b><span>🏢 Bo'lim / Xodim</span></div>
+        <div class="kpi"><b>${s.drivers || 0}</b><span>🚛 Yetkazib beruvchilar</span></div>
       </div>
       <button class="btn" onclick="goTab('stats')">🔄 Yangilash</button>
     </div>`;
@@ -243,22 +245,61 @@ async function toggleStock(pid, stock) {
 }
 
 async function loadOrders() {
-  const res = await api("/api/orders");
+  const [res, dres] = await Promise.all([api("/api/orders"), api("/api/drivers")]);
+  cache.drivers = dres.drivers || [];
   const rows = res.orders.map(o => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <b>${o.kind === "usta" ? "🛠" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
+        <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
         <span class="badge b-warn">${esc(o.status)}</span>
       </div>
-      <div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">📞 ${esc(o.phone)} · 💰 ${esc(o.total)} · ${esc(o.created_at)}</div>
+      <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 ${esc(o.total)} · ${esc(o.created_at)}</div>
+      ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:8px">${esc(o.delivery_info)}</div>` : ""}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','accepted')">✅ Qabul</button>
-        <button class="btn-sm btn-gold" onclick="setOrderStatus('${esc(o.order_id)}','shipping')">🚚 Yo'lda</button>
+        <button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button>
+        <button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>
         <button class="btn-sm btn-navy" onclick="setOrderStatus('${esc(o.order_id)}','done')">🏁 Yetkazildi</button>
         <button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌ Bekor</button>
       </div>
     </div>`).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Buyurtmalar yo'q</div>`;
   el("app").innerHTML = `<div class="wrap">${rows}</div>`;
+}
+
+async function dispatchYandex(oid) {
+  const car = prompt("🚕 Mashina markasi va raqami (masalan: Cobalt 01A777AA):");
+  if (!car) return;
+  const link = prompt("🔗 Yandex kuzatuv silkasi (ixtiyoriy):") || "";
+  try {
+    await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "yandex", car, link }) });
+    toast("🚕 Yandex yo'lga chiqdi!");
+    await loadOrders();
+  } catch (e) { toast("❌ " + e.message); }
+}
+
+async function dispatchPrivate(oid) {
+  const drvs = cache.drivers || [];
+  let payload = null;
+  if (drvs.length) {
+    const listTxt = drvs.map((d, i) => `${i + 1}. ${d.name} (${d.phone}, ${d.car})`).join("\n");
+    const pick = prompt(`🚚 Haydovchi raqamini kiriting (yoki bo'sh qoldiring qo'lda yozish uchun):\n${listTxt}`);
+    if (pick === null) return;
+    const idx = parseInt(pick, 10) - 1;
+    if (!isNaN(idx) && drvs[idx]) payload = { delivery_type: "private", driver_id: drvs[idx].id };
+  }
+  if (!payload) {
+    const driver_name = prompt("👤 Haydovchi ismi:");
+    if (!driver_name) return;
+    const driver_phone = prompt("📞 Haydovchi telefoni:");
+    if (!driver_phone) return;
+    const car = prompt("🚘 Mashina markasi va raqami:") || "";
+    payload = { delivery_type: "private", driver_name, driver_phone, car };
+  }
+  try {
+    await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify(payload) });
+    toast("🚚 Xususiy yetkazib berish yo'lga chiqdi!");
+    await loadOrders();
+  } catch (e) { toast("❌ " + e.message); }
 }
 
 async function setOrderStatus(oid, status) {
@@ -300,8 +341,15 @@ async function reviewPay(payId, decision) {
 }
 
 async function loadDepts() {
-  const [res, tres] = await Promise.all([api("/api/departments"), api("/api/topics")]);
+  const [res, tres, dres] = await Promise.all([api("/api/departments"), api("/api/topics"), api("/api/drivers")]);
   const tp = tres.topics || {};
+  const drivers = dres.drivers || [];
+  const drvHtml = drivers.map(d => `
+    <div class="row">
+      <div style="font-size:12px"><b>🚚 ${esc(d.name)}</b> · ${esc(d.phone)} ${d.car ? "· " + esc(d.car) : ""} ${d.tg_user_id ? "· ID:" + d.tg_user_id : ""}</div>
+      <button class="btn-sm btn-err" onclick="delDriver(${d.id})">✖️</button>
+    </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Yetkazib beruvchi qo'shilmagan</div>`;
+
   const depts = res.departments.map(d => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -322,6 +370,17 @@ async function loadDepts() {
   el("app").innerHTML = `
     <div class="wrap">
       <div class="card">
+        <b style="display:block;margin-bottom:8px">🚛 Yetkazib beruvchilar (Xususiy haydovchilar)</b>
+        ${drvHtml}
+        <div class="grid2" style="margin-top:8px;margin-bottom:8px">
+          <input id="drvName" placeholder="Haydovchi ismi">
+          <input id="drvPhone" placeholder="Telefon (+998...)">
+          <input id="drvCar" placeholder="Mashina va raqami">
+          <input id="drvTg" placeholder="Telegram ID (ixtiyoriy)">
+        </div>
+        <button class="btn" onclick="addDriver()">➕ Haydovchi qo'shish</button>
+      </div>
+      <div class="card">
         <b style="display:block;margin-bottom:8px">➕ Yangi bo'lim yaratish</b>
         <div style="display:flex;gap:8px">
           <input id="newDeptName" placeholder="Masalan: Sotuvchilar">
@@ -331,10 +390,10 @@ async function loadDepts() {
       ${depts}
       <div class="card">
         <b style="display:block;margin-bottom:6px">🧵 Guruh mavzulari (Topic ID)</b>
-        <div style="font-size:11px;color:var(--fg-m);margin-bottom:8px">Guruhda /myid yuborib Mavzu ID sini oling (masalan: 278)</div>
+        <div style="font-size:11px;color:var(--fg-m);margin-bottom:8px">Guruhda /myid yuborib Mavzu ID sini oling (masalan: 278, 304)</div>
         <div class="grid2" style="margin-bottom:8px">
           <div><label style="font-size:11px;color:var(--fg-m)">Buyurtmalar ID</label><input id="tpOrder" value="${esc(tp.topic_order)}" placeholder="278"></div>
-          <div><label style="font-size:11px;color:var(--fg-m)">Usta ID</label><input id="tpUsta" value="${esc(tp.topic_usta)}" placeholder="278"></div>
+          <div><label style="font-size:11px;color:var(--fg-m)">Dostavka ID</label><input id="tpUsta" value="${esc(tp.topic_usta)}" placeholder="304"></div>
           <div><label style="font-size:11px;color:var(--fg-m)">Cheklar ID</label><input id="tpPay" value="${esc(tp.topic_pay)}" placeholder="278"></div>
           <div><label style="font-size:11px;color:var(--fg-m)">Hammasi ID</label><input id="tpAll" value="${esc(tp.topic_all)}" placeholder=""></div>
         </div>
@@ -343,10 +402,22 @@ async function loadDepts() {
       <div class="card">
         <b style="display:block;margin-bottom:8px">🔑 Parolni o'zgartirish</b>
         <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
-        <input id="newPwd" type="password" placeholder="Yangi parol (kamida 6 belgi)" style="margin-bottom:8px">
+        <input id="newPwd" type="password" placeholder="Yangi parol (kamida 4 belgi)" style="margin-bottom:8px">
         <button class="btn" onclick="changePwd()">Parolni saqlash</button>
       </div>
     </div>`;
+}
+
+async function addDriver() {
+  const name = el("drvName").value.trim(), phone = el("drvPhone").value.trim();
+  const car = el("drvCar").value.trim(), tg_user_id = el("drvTg").value.trim();
+  if (!name || !phone) { toast("Ism va telefon kiriting"); return; }
+  try { await api("/api/drivers", { method: "POST", body: JSON.stringify({ name, phone, car, tg_user_id }) }); toast("✅ Haydovchi qo'shildi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+async function delDriver(id) {
+  try { await api(`/api/drivers/${id}`, { method: "DELETE" }); toast("✖️ O'chirildi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
 }
 
 async function saveTopics() {

@@ -31,11 +31,11 @@ const ICO = {
 const T = {
   uz:{
     navHome:"Asosiy", navCatalog:"Katalog", navCalc:"Kalkulyator", navCart:"Savat", navProfile:"Profil",
-    mUsta:"Usta chaqirish", mPay:"Chek yuklash", mChannel:"Telegram kanal", mIg:"Instagram",
+    mUsta:"Yetkazib berish", mPay:"Chek yuklash", mChannel:"Telegram kanal", mIg:"Instagram",
     mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
-    ustaTitle:"Usta chaqirish", ustaSub:"Usta borib o'lchab va hisob-kitob qilib beradi.",
-    ustaBtn:"🛠 Usta chaqirish", ustaCardSub:"Telefon va manzil qoldiring — usta bog'lanadi",
-    ustaOk:"✅ Usta chaqiruvi yuborildi!",
+    ustaTitle:"Yetkazib berish", ustaSub:"Yandex yoki xususiy transport orqali manzilingizga yetkazib beramiz.",
+    ustaBtn:"🚚 Yetkazib berish", ustaCardSub:"Telefon va manzil qoldiring — tezda yetkazamiz",
+    ustaOk:"✅ Yetkazib berish so'rovingiz yuborildi!",
     outOfStock:"Tugagan", unavailable:"Vaqtincha yo'q",
     payInfo:"To'lov uchun: +998 94 400 44 34 · @qwerty_00728 bilan bog'laning",
     payUploadBtn:"💳 To'lov chekini yuklash", payCardSub:"Chek yuboring — tasdiqlanguncha jarayonda bo'ladi",
@@ -80,11 +80,11 @@ const T = {
   },
   ru:{
     navHome:"Главная", navCatalog:"Каталог", navCalc:"Калькулятор", navCart:"Корзина", navProfile:"Профиль",
-    mUsta:"Вызвать мастера", mPay:"Загрузить чек", mChannel:"Telegram канал", mIg:"Instagram",
+    mUsta:"Доставка", mPay:"Загрузить чек", mChannel:"Telegram канал", mIg:"Instagram",
     mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
-    ustaTitle:"Вызов мастера", ustaSub:"Мастер приедет на объект и сделает точный расчёт.",
-    ustaBtn:"🛠 Вызвать мастера", ustaCardSub:"Оставьте телефон и адрес — мастер свяжется с вами",
-    ustaOk:"✅ Заявка на мастера отправлена!",
+    ustaTitle:"Заказать доставку", ustaSub:"Доставим через Яндекс или собственный транспорт.",
+    ustaBtn:"🚚 Заказать доставку", ustaCardSub:"Оставьте телефон и адрес — мы доставим заказ",
+    ustaOk:"✅ Заявка на доставку отправлена!",
     outOfStock:"Нет в наличии", unavailable:"Нет в наличии",
     payInfo:"Для оплаты свяжитесь: +998 94 400 44 34 · @qwerty_00728",
     payUploadBtn:"💳 Загрузить чек оплаты", payCardSub:"Отправьте чек — статус обновится после проверки",
@@ -600,7 +600,7 @@ function renderProfile(){
         <div class="irow" onclick="showOrders()"><div class="i">📦</div><div class="t"><b>${t("myOrders")}</b><span>${orders.length} ${t("pcs")}</span></div><div class="arr">›</div></div>
       </div>
       <div class="info-card">
-        <div class="irow" onclick="openUsta()"><div class="i">🛠</div><div class="t"><b>${t("ustaTitle")}</b><span>${t("ustaCardSub")}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openUsta()"><div class="i">🚚</div><div class="t"><b>${t("ustaTitle")}</b><span>${t("ustaCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openPayUpload()"><div class="i">💳</div><div class="t"><b>${t("mPay")}</b><span>${t("payCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone} · ${CONTACT.payTg || "@qwerty_00728"}</span></div><div class="arr">›</div></div>
         <div class="irow"><div class="i">🕐</div><div class="t"><b>${t("hours")}</b><span>${t("hoursV")}</span></div></div>
@@ -856,12 +856,12 @@ function submitUsta(){
   if(!phone){ toast(t("needPhone")); el("uPhone").focus(); hapticN("error"); return; }
   const prev = store.get("profileInfo",{});
   store.set("profileInfo",{...prev, name, phone, addr});
-  const payload = JSON.stringify({ type:"usta", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
+  const payload = JSON.stringify({ type:"delivery", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
   const canSendData = Boolean(tg && tg.sendData && !tg.initData);
   if(canSendData){
     try{ tg.sendData(payload); toast(t("ustaOk")); closeUsta(); hapticN("success"); return; }catch(e){}
   }
-  const msg = `#USTA\n👤 ${name}\n📞 ${phone}` + (addr ? `\n📍 ${addr}` : "");
+  const msg = `#YETKAZISH\n👤 ${name}\n📞 ${phone}` + (addr ? `\n📍 ${addr}` : "");
   const botUser = CONTACT.tg.replace("@","");
   const url = "https://t.me/" + botUser + "?text=" + encodeURIComponent(msg);
   closeUsta();
