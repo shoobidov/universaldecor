@@ -106,6 +106,7 @@ async function api(path, opts = {}) {
   if (!API_BASE) throw new Error("API manzili topilmadi (/panel orqali oching)");
   const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
   if (token) headers["Authorization"] = "Bearer " + token;
+  if (tg && tg.initData) headers["X-TG-Init-Data"] = tg.initData;
   let r;
   try {
     r = await fetch(API_BASE + path, { ...opts, headers });
@@ -687,13 +688,10 @@ async function exportOrdersCsv() {
     toast("⏳ Excel CSV tayyorlanmoqda...");
     const res = await api("/api/orders/export?" + statQuery() + "&send_tg=1");
     if (res.sent_tg) {
-      toast(`📩 Excel CSV Telegram chatingizga yuborildi! (${res.count || 0} ta)`);
-    }
-    if (res.csv_b64 && (!tg || !tg.initData || !res.sent_tg)) {
-      downloadCsvB64(res.csv_b64, res.filename || "universal_decor_orders.csv");
-      if (!res.sent_tg) toast(`📥 Excel (CSV) yuklandi (${res.count || 0} ta)`);
-    } else if (!res.sent_tg) {
-      toast(`⚠️ Bot chatiga yuborilmadi (/start bosib ko'ring)`);
+      toast(`📩 Excel CSV hodim/admin bot chatingizga yuborildi! (${res.count || 0} ta)`);
+    } else {
+      if (res.csv_b64) downloadCsvB64(res.csv_b64, res.filename || "universal_decor_orders.csv");
+      toast(`📥 Excel (CSV) yuklandi (${res.count || 0} ta). Botda olish uchun hodim botida /start bosing`);
     }
   } catch (e) { toast("❌ " + e.message); }
 }
@@ -857,9 +855,10 @@ async function downloadCatalogCsv(only) {
   try {
     toast("⏳ Katalog tayyorlanmoqda...");
     const res = await api(`/api/products/export?only=${encodeURIComponent(only)}&send_tg=1`);
-    if (res.sent_tg) toast(`📩 ${res.count} ta mahsulot Telegram chatingizga yuborildi!`);
-    if (res.csv_b64 && (!tg || !tg.initData || !res.sent_tg)) {
-      downloadCsvB64(res.csv_b64, res.filename || "UniversalDecor_Katalog.csv");
+    if (res.sent_tg) toast(`📩 ${res.count} ta mahsulot hodim/admin bot chatingizga yuborildi!`);
+    else {
+      if (res.csv_b64) downloadCsvB64(res.csv_b64, res.filename || "UniversalDecor_Katalog.csv");
+      toast(`📥 ${res.count} ta mahsulot CSV yuklandi`);
     }
   } catch (e) { toast("❌ " + e.message); }
 }
