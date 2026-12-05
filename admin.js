@@ -17,6 +17,11 @@ let prodQ = "";
 let prodFilter = "all";
 let prodLimit = 40;
 let orderFilter = "all";
+let payPeriod = "all"; // all | today | week | month | 3month | year | custom
+let payFrom = "";
+let payTo = "";
+let payStatus = "all"; // all | pending | approved | refunded | rejected
+let payQuery = "";
 let expandedOrders = new Set();
 let admCalcMode = "plintus";
 let activeChatUid = 0;
@@ -495,7 +500,7 @@ async function loadStats() {
   const gCls = gPct > 0 ? "gr-up" : (gPct < 0 ? "gr-dn" : "gr-fl");
   const gTxt = (gPct > 0 ? "📈 +" : (gPct < 0 ? "📉 " : "➖ ")) + gPct + "%";
   const periodBtns = [
-    ["today", "Bugun"], ["week", "7 kun"], ["month", "30 kun"], ["year", "1 Yil"], ["custom", "📅 Oraliq"],
+    ["today", "Bugun"], ["week", "7 kun"], ["month", "30 kun"], ["3month", "3 oy"], ["year", "1 Yil"], ["custom", "📅 Oraliq"],
   ].map(([k, l]) => `<button class="chip${statPeriod === k ? " on" : ""}" onclick="setStatPeriod('${k}')">${l}</button>`).join("");
 
   const catOpts = `<option value="all"${statCat === "all" ? " selected" : ""}>🗂 Barcha kategoriyalar</option>` +
@@ -1036,8 +1041,9 @@ function renderOrders() {
     const [stLbl, stCls] = STATUS_META[o.status] || [o.status, "b-warn"];
     const showDet = expandedOrders.has(o.order_id);
     const payBdg = o.pay_status === "approved" ? `<span class="badge b-ok">💳 To'langan</span>`
+      : (o.pay_status === "refunded" ? `<span class="badge b-err">↩️ Vozvrat</span>`
       : (o.pay_status === "pending" ? `<span class="badge b-warn">💳 Chek kutmoqda</span>`
-      : (o.pay_status === "rejected" ? `<span class="badge b-err">💳 Rad</span>` : ""));
+      : (o.pay_status === "rejected" ? `<span class="badge b-err">💳 Rad</span>` : "")));
     const cc = Number(o.client_confirmed || 0);
     const clientBox = cc === 1
       ? `<div style="font-size:11px;background:rgba(16,185,129,.12);color:var(--ok);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>✅ Mijoz tasdiqladi · ${"⭐".repeat(Math.max(1, o.client_rating || 5))} (${o.client_rating || 5}/5)</b>${o.client_feedback ? `<br>💬 <i>"${esc(o.client_feedback)}"</i>` : ""}</div>`
@@ -1135,34 +1141,169 @@ function zoomReceipt(url) {
   openModal(`<img src="${esc(url)}" style="width:100%;border-radius:10px;max-height:74vh;object-fit:contain"><button class="btn-sm btn-navy" style="width:100%;margin-top:10px" onclick="closeModal()">Yopish</button>`);
 }
 
+function payQueryString() {
+  const qs = new URLSearchParams({ period: payPeriod, status: payStatus, limit: "300" });
+  if (payPeriod === "custom") {
+    if (payFrom) qs.set("from", payFrom);
+    if (payTo) qs.set("to", payTo);
+  }
+  if (payQuery.trim()) qs.set("q", payQuery.trim());
+  return qs.toString();
+}
+
+function setPayPeriod(p) {
+  payPeriod = p;
+  if (p === "custom" && !payFrom && !payTo) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    payFrom = todayIso;
+    payTo = todayIso;
+  }
+  loadPayments();
+}
+
+function applySinglePayDate(val) {
+  const d = String(val || "").trim().slice(0, 10);
+  if (!d) return;
+  payPeriod = "custom";
+  payFrom = d;
+  payTo = d;
+  loadPayments();
+}
+
+function applyCustomPayRange() {
+  const f = (el("payFromIn")?.value || "").trim().slice(0, 10);
+  const t = (el("payToIn")?.value || "").trim().slice(0, 10);
+  payPeriod = "custom";
+  payFrom = f || t;
+  payTo = t || f;
+  loadPayments();
+}
+
+function applyPaySearch() {
+  payQuery = (el("paySearchIn")?.value || "").trim();
+  loadPayments();
+}
+
+function resetPayFilters() {
+  payPeriod = "all";
+  payFrom = "";
+  payTo = "";
+  payStatus = "all";
+  payQuery = "";
+  loadPayments();
+}
+
 async function loadPayments() {
-  const res = await api("/api/payments");
-  const pendingCnt = res.payments.filter(p => p.status === "pending").length;
+  const res = await api("/api/payments?" + payQueryString());
+  cache.payments = res.payments || [];
+  const pendingCnt = typeof res.pending_count === "number"
+    ? res.pending_count
+    : cache.payments.filter(p => p.status === "pending").length;
   updateNavBadges({ pay_pending: pendingCnt });
-  const rows = res.payments.map(p => {
-    const cls = p.status === "approved" ? "b-ok" : (p.status === "rejected" ? "b-err" : "b-warn");
-    const lbl = p.status === "approved" ? "✅ Tasdiqlandi" : (p.status === "rejected" ? "❌ Rad etildi" : "⏳ Jarayonda");
+  renderPayments();
+}
+
+function renderPayments() {
+  const list = cache.payments || [];
+  const periodBtns = [
+    ["all", "Barchasi"], ["today", "Bugun"], ["week", "7 kun"], ["month", "1 oy"], ["3month", "3 oy"], ["year", "1 yil"], ["custom", "📅 Sana"],
+  ].map(([k, l]) => `<button class="chip${payPeriod === k ? " on" : ""}" onclick="setPayPeriod('${k}')">${l}</button>`).join("");
+
+  const statusBtns = [
+    ["all", "Hammasi"], ["pending", "⏳ Jarayonda"], ["approved", "✅ Tasdiq"], ["refunded", "↩️ Vozvrat"], ["rejected", "❌ Rad"],
+  ].map(([k, l]) => `<button class="chip${payStatus === k ? " on" : ""}" onclick="payStatus='${k}';loadPayments()">${l}</button>`).join("");
+
+  const exactVal = (payPeriod === "custom" && payFrom && payFrom === payTo) ? payFrom : "";
+  const customDateBox = payPeriod === "custom" ? `
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;margin-bottom:6px">
+        <div><label style="font-size:10px;color:var(--fg-m)">📅 Aniq kun (masalan, 3 oy oldingi sana)</label><input id="paySingleIn" type="date" value="${esc(exactVal)}" onchange="applySinglePayDate(this.value)"></div>
+        <button class="btn-sm btn-gold" style="padding:10px 12px" onclick="applySinglePayDate(el('paySingleIn')?.value)">Shu kun</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end">
+        <div><label style="font-size:10px;color:var(--fg-m)">Dan</label><input id="payFromIn" type="date" value="${esc(payFrom)}"></div>
+        <div><label style="font-size:10px;color:var(--fg-m)">Gacha</label><input id="payToIn" type="date" value="${esc(payTo)}"></div>
+        <button class="btn-sm btn-navy" style="padding:10px 12px" onclick="applyCustomPayRange()">Oraliq</button>
+      </div>
+    </div>` : "";
+
+  const filterCard = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:13px">📅 Sana va Holat bo'yicha tanlash (${list.length} ta)</b>
+        ${(payPeriod !== "all" || payStatus !== "all" || payQuery) ? `<button class="btn-sm btn-err" onclick="resetPayFilters()">Tozalash</button>` : ""}
+      </div>
+      <div class="chips" style="margin-bottom:6px">${periodBtns}</div>
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <input id="paySearchIn" value="${esc(payQuery)}" placeholder="🔍 Zakaz №, chek №, mijoz, telefon..." onkeydown="if(event.key==='Enter')applyPaySearch()">
+        <button class="btn-sm btn-gold" style="white-space:nowrap;padding:0 12px" onclick="applyPaySearch()">Izlash</button>
+      </div>
+      <div class="chips" style="margin-bottom:0">${statusBtns}</div>
+      ${customDateBox}
+    </div>`;
+
+  const rows = list.map(p => {
+    const cls = p.status === "approved" ? "b-ok" : ((p.status === "rejected" || p.status === "refunded") ? "b-err" : "b-warn");
+    const lbl = p.status === "approved" ? "✅ Tasdiqlandi" : (p.status === "refunded" ? "↩️ Vozvrat" : (p.status === "rejected" ? "❌ Rad etildi" : "⏳ Jarayonda"));
     const fUrl = `${API_BASE}/api/payments/${encodeURIComponent(p.pay_id)}/file?token=${encodeURIComponent(token)}`;
     const mediaHtml = p.file_kind === "photo"
       ? `<img class="pay-img" src="${fUrl}" onclick="zoomReceipt('${fUrl}')" alt="Chek">`
       : `<a class="btn-sm btn-gold" style="display:inline-block;margin-bottom:8px;text-decoration:none" href="${fUrl}" target="_blank">📄 Chek faylini ochish</a>`;
+    const refundBox = p.status === "refunded"
+      ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:8px;padding:7px 9px;margin-top:4px"><b>↩️ Vozvrat qilingan</b> · ${esc(p.refunded_by || "—")} · ${esc(p.refunded_at || "")}${p.refund_reason ? `<br>📝 Sabab: <i>${esc(p.refund_reason)}</i>` : ""}</div>`
+      : "";
+    const actionsRow = p.status === "pending"
+      ? `<div style="display:flex;gap:8px"><button class="btn-sm btn-ok" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','approved')">✅ Tasdiqlash</button><button class="btn-sm btn-err" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','rejected')">❌ Rad etish</button></div>`
+      : (p.status === "approved"
+        ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:11px;color:var(--fg-m)">Tekshirdi: ${esc(p.reviewed_by || "—")}</span><button class="btn-sm btn-err" onclick="openRefundModal('${esc(p.pay_id)}','${esc(p.order_id || "")}','${esc(p.customer_name || "")}')">↩️ Vozvrat</button></div>`
+        : `<div style="font-size:11px;color:var(--fg-m)">Tekshirdi: ${esc(p.reviewed_by || "—")}</div>`);
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <b>💳 №${esc(p.pay_id)} ${p.order_id ? "(Zakaz №" + esc(p.order_id) + ")" : ""}</b>
           <span class="badge ${cls}">${lbl}</span>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">👤 ${esc(p.customer_name)} (${esc(p.username)}) · ${esc(p.created_at)}${p.assigned_to ? ` · 👨‍💼 <b>@${esc(p.assigned_to)}</b>` : ""}</div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">👤 ${esc(p.customer_name)} (${esc(p.username)})${p.phone ? " · " + esc(p.phone) : ""} · ${esc(p.created_at)}${p.assigned_to ? ` · 👨‍💼 <b>@${esc(p.assigned_to)}</b>` : ""}</div>
+        ${p.order_total ? `<div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px">💰 Buyurtma summasi: ${esc(p.order_total)}</div>` : ""}
         ${mediaHtml}
         ${isOwner() && p.status === "pending" ? `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:7px;padding:8px" onclick="openAssignModal('payment','${esc(p.pay_id)}','${esc(p.assigned_to || "")}')">👤 Hodimga biriktirish ${p.assigned_to ? "(@" + esc(p.assigned_to) + ")" : ""}</button>` : ""}
-        ${p.status === "pending" ? `<div style="display:flex;gap:8px"><button class="btn-sm btn-ok" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','approved')">✅ Tasdiqlash</button><button class="btn-sm btn-err" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','rejected')">❌ Rad etish</button></div>` : `<div style="font-size:11px;color:var(--fg-m)">Tekshirdi: ${esc(p.reviewed_by || "—")}</div>`}
+        ${actionsRow}
+        ${refundBox}
       </div>`;
-  }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Cheklar yo'q</div>`;
-  el("app").innerHTML = `<div class="wrap">${rows}</div>`;
+  }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Tanlangan sana yoki filtrlarda cheklar topilmadi</div>`;
+  el("app").innerHTML = `<div class="wrap">${filterCard}${rows}</div>`;
 }
 async function reviewPay(payId, decision) {
   try { await api(`/api/payments/${encodeURIComponent(payId)}/review`, { method: "POST", body: JSON.stringify({ decision }) }); toast(decision === "approved" ? "✅ Chek tasdiqlandi" : "❌ Rad etildi"); await loadPayments(); }
   catch (e) { toast("❌ " + e.message); }
+}
+function openRefundModal(payId, orderId = "", custName = "") {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:6px">↩️ Chekni vozvrat qilish</h3>
+    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px">Chek <b>№${esc(payId)}</b>${orderId ? ` · Zakaz <b>№${esc(orderId)}</b>` : ""}${custName ? ` · 👤 ${esc(custName)}` : ""}</div>
+    <div class="field"><label>Vozvrat sababi</label><textarea id="rfReason" rows="2" placeholder="Masalan: Mijoz mahsulotni qaytardi / summa qaytarildi"></textarea></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:8px;cursor:pointer"><input id="rfStock" type="checkbox" checked style="width:auto"> 📦 Ombordagi mahsulot qoldig'ini qayta tiklash</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:12px;cursor:pointer"><input id="rfCancel" type="checkbox" checked style="width:auto"> ❌ Zakazni bekor qilingan (Vozvrat) ga o'tkazish</label>
+    <div style="display:flex;gap:8px"><button class="btn" id="rfBtn" style="background:var(--err);color:#fff" onclick="submitRefund('${esc(payId)}')">↩️ Vozvratni tasdiqlash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
+  `);
+}
+async function submitRefund(payId) {
+  const reason = (el("rfReason")?.value || "").trim();
+  const restore_stock = !!el("rfStock")?.checked;
+  const cancel_order = !!el("rfCancel")?.checked;
+  if (el("rfBtn")) el("rfBtn").disabled = true;
+  try {
+    const res = await api(`/api/payments/${encodeURIComponent(payId)}/refund`, {
+      method: "POST",
+      body: JSON.stringify({ reason, restore_stock, cancel_order }),
+    });
+    closeModal();
+    toast(res.stock_restored ? "↩️ Vozvrat qilindi va ombor tiklandi!" : "↩️ Vozvrat rasmiylashtirildi!");
+    await loadPayments();
+  } catch (e) {
+    toast("❌ " + e.message);
+    if (el("rfBtn")) el("rfBtn").disabled = false;
+  }
 }
 
 /* ─── PRO SMETA KALKULYATOR (HODIM & ADMIN) ─── */
