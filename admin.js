@@ -1400,29 +1400,34 @@ function renderSystemTab() {
 
 function openNewStaffModal() {
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:10px">👤 Yangi Hodim Akkaunti</h3>
+    <h3 style="font-size:16px;margin-bottom:8px">👤 Yangi Hodim (ID orqali)</h3>
+    <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Hodim <b>@universal_decor_staffbot</b> ga kirib <code>/myid</code> yozadi va ID sini yuboradi.</div>
+    <div class="field"><label>Telegram User ID *</label><input id="saTg" type="number" inputmode="numeric" placeholder="Masalan: 6703250073"></div>
     <div class="grid2" style="margin-bottom:0">
-      <div class="field"><label>Ismi *</label><input id="saName" placeholder="Dilshod"></div>
+      <div class="field"><label>Ismi (ixtiyoriy — avto)</label><input id="saName" placeholder="Avtomatik Telegramdan"></div>
       <div class="field"><label>Bo'lim</label><input id="saDept" value="Sotuv" placeholder="Sotuv / Kassa"></div>
     </div>
-    <div class="grid2" style="margin-bottom:0">
-      <div class="field"><label>Login (lotin) *</label><input id="saUser" placeholder="dilshod"></div>
-      <div class="field"><label>Parol *</label><input id="saPass" placeholder="1234"></div>
-    </div>
-    <div class="field"><label>Telegram User ID (ixtiyoriy — /panel ochishi uchun)</label><input id="saTg" type="number" placeholder="Botga /myid yozib olinadi"></div>
-    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" onclick="saveNewStaffAcc()">Yaratish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
+    <details style="margin:6px 0 10px;font-size:12px;color:var(--fg-m)">
+      <summary style="cursor:pointer;font-weight:600">⚙️ Login / Parol (ixtiyoriy — brauzer uchun)</summary>
+      <div class="grid2" style="margin-top:8px;margin-bottom:0">
+        <div class="field"><label>Login (avto)</label><input id="saUser" placeholder="id_..."></div>
+        <div class="field"><label>Parol (avto)</label><input id="saPass" placeholder="Avto"></div>
+      </div>
+    </details>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" onclick="saveNewStaffAcc()">✅ Biriktirish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
   `);
 }
 
 async function saveNewStaffAcc() {
-  const full_name = el("saName").value.trim(), dept_name = el("saDept").value.trim();
-  const username = el("saUser").value.trim(), password = el("saPass").value.trim();
   const tg_user_id = el("saTg").value.trim();
-  if (!full_name || !username || !password) { toast("Ism, login va parolni kiriting"); return; }
-  if (tg_user_id && !/^\d+$/.test(tg_user_id)) { toast("Telegram ID faqat raqamlardan iborat bo'lsin"); return; }
+  const full_name = el("saName").value.trim(), dept_name = el("saDept").value.trim();
+  const username = (el("saUser")?.value || "").trim(), password = (el("saPass")?.value || "").trim();
+  if (!tg_user_id || !/^\d+$/.test(tg_user_id) || Number(tg_user_id) <= 0) {
+    toast("Telegram User ID raqamini kiriting"); return;
+  }
   try {
-    await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ full_name, dept_name, username, password, tg_user_id }) });
-    closeModal(); toast("✅ Hodim akkaunti yaratildi!");
+    await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ tg_user_id, full_name, dept_name, username, password }) });
+    closeModal(); toast("✅ Hodim ID orqali biriktirildi!");
     if (curTab === "depts") await loadDepts(); else await loadStats();
   } catch (e) { toast("❌ " + e.message); }
 }
@@ -1783,7 +1788,12 @@ async function inspectStaffCustomerChat(uid) {
   if (token) { enterPanel(); return; }
   try {
     const st = await api("/api/auth/status", { method: "POST", body: JSON.stringify({ initData: tg ? tg.initData : "" }) });
-    if (st.tg_verified && st.needs_setup) renderSetup(false);
+    if (st.tg_verified && st.auto_token && st.admin) {
+      token = st.auto_token; adminInfo = st.admin;
+      localStorage.setItem("ud_admin_token", token);
+      localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+      enterPanel();
+    } else if (st.tg_verified && st.needs_setup) renderSetup(false);
     else renderLogin("", st.username || "");
   } catch (e) { renderLogin(); }
 })();
