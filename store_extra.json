@@ -2,7 +2,11 @@
   "custom_categories": [],
   "deleted_cats": [],
   "custom_products": [],
-  "edited_products": {},
+  "edited_products": {
+    "UD50_50": {
+      "stock": false
+    }
+  },
   "deleted_ids": [],
   "settings": {},
   "news": [],
