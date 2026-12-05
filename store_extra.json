@@ -22,6 +22,17 @@
           "1kvdan 3kvgacham (5smdan 10smgacha) yetadi"
         ]
       ]
+    },
+    "PB_25": {
+      "name": "Polistirol lomboz (2.5 kg)",
+      "cat": "polibeton",
+      "unit": "dona",
+      "tag": null,
+      "stock_qty": null,
+      "price": null,
+      "usd": null,
+      "priceText": null,
+      "specs": []
     }
   },
   "deleted_ids": [],
