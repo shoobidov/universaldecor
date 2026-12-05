@@ -4,7 +4,7 @@
   "custom_products": [],
   "edited_products": {
     "UD50_50": {
-      "stock": false
+      "stock": true
     }
   },
   "deleted_ids": [],
