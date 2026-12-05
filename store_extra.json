@@ -5,6 +5,23 @@
   "edited_products": {
     "UD50_50": {
       "stock": true
+    },
+    "PB_ready": {
+      "name": "Polistirol lomboz (tayyor)",
+      "cat": "polibeton",
+      "unit": "Qob",
+      "tag": null,
+      "stock_qty": 400,
+      "stock": true,
+      "price": 105,
+      "usd": null,
+      "priceText": null,
+      "specs": [
+        [
+          "O'lcham",
+          "1kvdan 3kvgacham (5smdan 10smgacha) yetadi"
+        ]
+      ]
     }
   },
   "deleted_ids": [],
