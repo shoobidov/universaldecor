@@ -597,7 +597,7 @@ function addCalcQtyToCart(pid, qty){
     toast(`⚠️ Omborda faqat ${p.stock_qty} ta bor`); return;
   }
   cart[pid] = (cart[pid]||0) + qAdd;
-  persistCart(); haptic("ok"); refreshAll();
+  persistCart(); hapticN("success"); refreshAll();
   toast(`🛒 ${qAdd} dona savatga qo'shildi!`);
 }
 
@@ -977,7 +977,8 @@ async function submitOrder(){
   if(!name){ toast(t("needName")); el("coName").focus(); hapticN("error"); return; }
   if(!phone){ toast(t("needPhone")); el("coPhone").focus(); hapticN("error"); return; }
   store.set("profileInfo",{name,phone,addr,comment});
-  const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id));
+  const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id)&&!isProdOos(prod(id)));
+  if(!ids.length){ toast(t("outOfStock")); go("cart"); return; }
   const totals = calcCartTotals(ids);
   const totalStr = fmtTotals(totals);
   const items = ids.map(id=>{ const p=prod(id),q=cart[id];
@@ -998,7 +999,7 @@ async function submitOrder(){
 
   let sentDirect = false;
   if(tg && tg.initData){
-    const subBtn = el("coSubmitBtn");
+    const subBtn = el("coSubmit");
     if(subBtn){ subBtn.disabled = true; }
     try{
       const apiRes = await callClientApi("/api/client/submit-order", order);
@@ -1021,7 +1022,7 @@ async function submitOrder(){
 
   orders.push({id:order.id,date:order.date,items,total:order.total});
   store.set("orders",orders);
-  cart={}; persistCart();
+  cart={}; appliedPromo = null; persistCart();
   hapticN("success");
 
   if(sentDirect || sentViaWebApp){
@@ -1332,7 +1333,7 @@ async function submitClientReview(){
     const loc = orders.find(x => String(x.id) === revOrderId);
     if(loc){ loc.reviewedRating = revStarsVal; loc.reviewedFeedback = feedback; store.set("orders", orders); }
     closeReview();
-    haptic("ok");
+    hapticN("success");
     toast("✅ Tasdiqlandi va bahoingiz yuborildi! Rahmat!");
     if(profileSub === "orders") showOrders();
   }catch(e){
@@ -1348,7 +1349,7 @@ async function submitClientIssue(){
   try{
     await callClientApi("/api/client/report-issue", { oid: revOrderId, reason });
     closeReview();
-    toast("📩 Xabaringiz adminga yuborildi, tez orada bog'lanamiz");
+    toast("📩 Xabaringiz menejerga yuborildi, tez orada bog'lanamiz");
   }catch(e){ toast("❌ " + e.message); }
 }
 
