@@ -9,5 +9,12 @@
     "unit": "Qob",
     "stock": true,
     "stock_qty": 400
+  },
+  "PB_25": {
+    "price": null,
+    "usd": null,
+    "priceText": null,
+    "unit": "dona",
+    "stock_qty": null
   }
 }
