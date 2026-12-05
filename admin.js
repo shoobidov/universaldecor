@@ -28,6 +28,7 @@ const el = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtSum = n => Math.round(n || 0).toLocaleString("ru-RU").replace(/[\s\u00A0,]+/g, " ") + " so'm";
 const isOwner = () => !adminInfo || (adminInfo.role || "owner") === "owner";
+const isDriver = () => Boolean(adminInfo && adminInfo.role === "driver");
 
 const TAB_TITLES = { stats: "Nazorat", chats: "Mijoz Chatlari", products: "Katalog", orders: "Zakazlar", payments: "To'lov cheklari", depts: "Tizim", calc: "Kalkulyator" };
 const STATUS_META = {
@@ -191,6 +192,8 @@ async function doLogin() {
   try {
     const res = await api("/api/login", { method: "POST", body: JSON.stringify({ username, password, initData: tg ? tg.initData : "" }) });
     token = res.token; adminInfo = res.admin;
+    localStorage.removeItem("ud_manual_logout");
+    localStorage.removeItem("ud_owner_backup");
     localStorage.setItem("ud_admin_token", token);
     localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
     enterPanel();
@@ -202,6 +205,8 @@ function logout() {
   clearInterval(window._udAutoTimer); window._udAutoTimer = null;
   token = ""; adminInfo = null;
   curTab = "stats"; statsSub = "sales";
+  localStorage.setItem("ud_manual_logout", "1");
+  localStorage.removeItem("ud_owner_backup");
   localStorage.removeItem("ud_admin_token");
   localStorage.removeItem("ud_admin_info");
   renderLogin();
@@ -229,6 +234,10 @@ function updateNavBadges(stats) {
 function renderRoleNav() {
   const nav = el("bnav");
   if (!nav) return;
+  if (isDriver()) {
+    nav.innerHTML = `<button class="nb on" data-t="driver" onclick="goTab('driver')"><i>🚚</i><span>Mening Reyslarim</span></button>`;
+    return;
+  }
   const tabs = isOwner()
     ? [["stats", "📊", "Nazorat"], ["chats", "💬", "Chatlar"], ["products", "📦", "Katalog"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["depts", "⚙️", "Tizim"]]
     : [["stats", "📊", "KPI"], ["chats", "💬", "Chat"], ["products", "📣", "Reklama"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["calc", "🧮", "Hisob"]];
@@ -247,8 +256,11 @@ function enterPanel() {
   el("logoutBtn").style.display = "block";
   el("refreshBtn").style.display = "block";
   const uName = adminInfo ? (adminInfo.full_name || adminInfo.username) : "Admin";
-  el("hdrSub").textContent = isOwner() ? `👑 Bosh Admin · ${uName}` : `👤 Hodim · ${uName}`;
-  if (!isOwner() && curTab === "depts") curTab = "stats";
+  el("hdrSub").textContent = isDriver()
+    ? `🚚 Haydovchi · ${uName}${adminInfo.car ? " (" + adminInfo.car + ")" : ""}`
+    : (isOwner() ? `👑 Bosh Admin · ${uName}` : `👤 Hodim · ${uName}`);
+  if (isDriver()) curTab = "driver";
+  else if (!isOwner() && curTab === "depts") curTab = "stats";
   if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 10000);
   goTab(curTab);
 }
@@ -256,6 +268,10 @@ function enterPanel() {
 async function silentAutoRefresh() {
   if (!token) return;
   if (el("modOv")?.classList.contains("on")) return;
+  if (isDriver()) {
+    try { await loadDriverDashboard(true); } catch (_) {}
+    return;
+  }
   if (curTab === "chats" && activeChatUid > 0) {
     try { await refreshActiveChatMessages(true); } catch (_) {}
     return;
@@ -275,14 +291,18 @@ async function silentAutoRefresh() {
 }
 
 async function goTab(tab) {
-  if (!isOwner() && tab === "depts") tab = "stats";
+  if (isDriver()) tab = "driver";
+  else if (!isOwner() && tab === "depts") tab = "stats";
   if (tab !== "chats") activeChatUid = 0;
   curTab = tab;
   syncAdminBackBtn();
-  el("hdrTitle").textContent = isOwner() ? (TAB_TITLES[tab] || "Admin") : ({ stats: "Mening KPI", chats: "Mijoz Chatlari", products: "Katalog & Reklama", orders: "Zakazlar", payments: "Cheklar", calc: "Kalkulyator" }[tab] || "Hodim");
+  el("hdrTitle").textContent = isDriver()
+    ? "Haydovchi Paneli"
+    : (isOwner() ? (TAB_TITLES[tab] || "Admin") : ({ stats: "Mening KPI", chats: "Mijoz Chatlari", products: "Katalog & Reklama", orders: "Zakazlar", payments: "Cheklar", calc: "Kalkulyator" }[tab] || "Hodim"));
   document.querySelectorAll(".nb").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   el("app").innerHTML = `<div class="wrap"><div class="card" style="text-align:center;color:var(--fg-m);padding:28px">Yuklanmoqda...</div></div>`;
   try {
+    if (tab === "driver") await loadDriverDashboard();
     if (tab === "stats") await loadStats();
     if (tab === "chats") await loadChats();
     if (tab === "products") await loadProducts();
@@ -568,6 +588,7 @@ function renderStaffDashboard() {
 
   el("app").innerHTML = `
     <div class="wrap">
+      ${localStorage.getItem("ud_owner_backup") ? `<div class="card" style="background:rgba(198,163,106,.18);border-color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px"><span style="font-size:12px"><b>👁 Hodim rejimida ko'ryapsiz</b></span><button class="btn-sm btn-navy" onclick="exitImpersonate()">👑 Adminga qaytish</button></div>` : ""}
       <div class="card" style="background:linear-gradient(135deg,var(--navy),#1B2A44);color:#fff;border-color:var(--gold)">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
@@ -1263,6 +1284,7 @@ function renderSystemTab() {
           <div style="font-size:11px;color:var(--fg-m)">Bo'lim: ${esc(sa.dept_name)} ${sa.tg_user_id ? "· TG ID: " + sa.tg_user_id : "· (TG ID yo'q)"}</div>
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0">
+          ${sa.active ? `<button class="btn-sm btn-gold" title="Hodim paneliga kirish" onclick="impersonateStaff(${sa.id})">👁 Kirish</button>` : ""}
           <button class="btn-sm btn-navy" title="Telegram ID ulash" onclick="openStaffTgModal(${sa.id})">🆔 TG</button>
           <button class="btn-sm ${sa.active ? "btn-ok" : "btn-err"}" onclick="toggleStaffAcc(${sa.id},${!sa.active})">${sa.active ? "Faol" : "Blok"}</button>
           <button class="btn-sm btn-gold" onclick="resetStaffAccPwd(${sa.id},'${esc(sa.username)}')">🔑</button>
@@ -1803,6 +1825,224 @@ async function inspectStaffCustomerChat(uid) {
   } catch (e) { el("modBox").innerHTML = `<div style="color:var(--err)">❌ ${esc(e.message)}</div><button class="btn-sm btn-navy" style="margin-top:8px;width:100%" onclick="renderStaffProfileModal()">← Orqaga</button>`; }
 }
 
+/* ─── 7. HAYDOVCHI PANELI (YANDEX-STYLE LIVE A -> B XARITA) ─── */
+let _drvOrders = [];
+let _drvMap = null, _drvCarMarker = null, _drvDoneLine = null, _drvWatchId = null, _drvSimTimer = null, _drvActiveOid = "";
+
+function stopDriverTracking() {
+  if (_drvWatchId !== null && navigator.geolocation) {
+    try { navigator.geolocation.clearWatch(_drvWatchId); } catch (_) {}
+    _drvWatchId = null;
+  }
+  if (_drvSimTimer) { clearInterval(_drvSimTimer); _drvSimTimer = null; }
+  if (_drvMap) { try { _drvMap.remove(); } catch (_) {} _drvMap = null; _drvCarMarker = null; _drvDoneLine = null; }
+}
+
+const _origCloseModal = closeModal;
+closeModal = function () { stopDriverTracking(); _origCloseModal(); };
+
+async function loadDriverDashboard(silent = false) {
+  const res = await api("/api/driver/orders");
+  _drvOrders = res.orders || [];
+  renderDriverDashboard();
+}
+
+function renderDriverDashboard() {
+  const active = _drvOrders.filter(o => o.status !== "done");
+  const done = _drvOrders.filter(o => o.status === "done");
+  const cardHtml = o => {
+    const [stLbl, stCls] = STATUS_META[o.status] || [o.status, "b-warn"];
+    const dLat = o.dest?.lat || 41.311081, dLon = o.dest?.lon || 69.279737;
+    const yxUrl = o.dest?.exact
+      ? `https://yandex.uz/maps/?rtext=~${dLat},${dLon}&rtt=auto`
+      : `https://yandex.uz/maps/?text=${encodeURIComponent(o.dest_addr || "Toshkent")}`;
+    return `
+      <div class="card" style="${Number(o.tracking_active) === 1 ? "border-color:var(--ok)" : ""}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b>🚚 №${esc(o.order_id)} · ${esc(o.customer_name || "Mijoz")}</b>
+          <span class="badge ${stCls}">${Number(o.tracking_active) === 1 ? "🚕 Yo'lda (Jonli)" : stLbl}</span>
+        </div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:5px">📍 <b>Manzil (B):</b> ${esc(o.dest_addr || "Ko'rsatilmagan")}</div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">📞 ${esc(o.phone || "—")} · 💰 <b>${esc(o.total || "")}</b></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${o.status !== "done" ? `<button class="btn-sm btn-gold" style="flex:1;padding:9px" onclick="openDriverMap('${esc(o.order_id)}')">🗺 Jonli Xarita (A → B)</button>` : ""}
+          <a class="btn-sm btn-navy" style="text-decoration:none;padding:9px 11px" href="tel:${esc(String(o.phone || "").replace(/\s+/g, ""))}">📞 Qo'ng'iroq</a>
+          <a class="btn-sm btn-navy" style="text-decoration:none;padding:9px 11px" href="${yxUrl}" target="_blank">🧭 Navigator</a>
+        </div>
+      </div>`;
+  };
+  el("app").innerHTML = `
+    <div class="wrap">
+      ${localStorage.getItem("ud_owner_backup") ? `<div class="card" style="background:rgba(198,163,106,.18);border-color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px"><span style="font-size:12px"><b>👁 Hodim rejimida ko'ryapsiz</b></span><button class="btn-sm btn-navy" onclick="exitImpersonate()">👑 Adminga qaytish</button></div>` : ""}
+      <div class="card" style="background:linear-gradient(135deg,var(--navy),#1B2A44);color:#fff;border-color:var(--gold)">
+        <div style="font-size:11px;color:var(--gold2);font-weight:700">HAYDOVCHI REYSLARI · YANDEX REJIM</div>
+        <b style="font-size:16px">Faol reyslar: ${active.length} ta · Yakunlangan: ${done.length} ta</b>
+      </div>
+      ${active.map(cardHtml).join("") || `<div class="card" style="text-align:center;color:var(--fg-m);padding:24px">Hozircha faol yetkazishlar yo'q</div>`}
+      ${done.length ? `<div style="font-size:12px;color:var(--fg-m);margin:10px 4px 6px;font-weight:700">🏁 Yakunlanganlar</div>${done.slice(0, 8).map(cardHtml).join("")}` : ""}
+    </div>`;
+}
+
+function openDriverMap(oid) {
+  const o = _drvOrders.find(x => x.order_id === oid);
+  if (!o) return;
+  _drvActiveOid = oid;
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div>
+        <h3 style="font-size:15px">🚕 Reys №${esc(oid)} · ${esc(o.customer_name || "Mijoz")}</h3>
+        <div style="font-size:11px;color:var(--fg-m)">A: Universal Decor → B: ${esc(o.dest_addr || "Mijoz manzili")}</div>
+      </div>
+      <button class="btn-sm btn-navy" onclick="closeModal()">✖️</button>
+    </div>
+    <div class="drv-eta-bar">
+      <span id="drvEtaTxt">📍 Tayyor · Start bosing</span>
+      <span id="drvDistTxt" style="color:var(--gold2);font-weight:700">— km</span>
+    </div>
+    <div id="drvMapBox" class="drv-map"></div>
+    <div class="grid2" style="margin-bottom:8px">
+      <button class="btn" id="drvStartBtn" onclick="startDriverGps('${esc(oid)}')">🚗 Yo'lga chiqish (GPS)</button>
+      <button class="btn btn-navy" id="drvSimBtn" onclick="startDriverSim('${esc(oid)}')">🎬 A → B Simulyatsiya</button>
+    </div>
+    <button class="btn-sm btn-ok" style="width:100%;padding:11px;font-size:13px" onclick="markDriverArrived('${esc(oid)}')">📍 Yetib keldim · Mijozdan tasdiq so'rash</button>
+  `);
+  setTimeout(() => initDriverLeaflet(o), 60);
+}
+
+function _bearingDeg(lat1, lon1, lat2, lon2) {
+  const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+  const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180)
+    - Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+  return Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
+}
+
+function initDriverLeaflet(o) {
+  if (typeof L === "undefined" || !el("drvMapBox")) return;
+  const oLat = o.origin?.lat || 41.3770856, oLon = o.origin?.lon || 69.3858812;
+  const dLat = o.dest?.lat || 41.311081, dLon = o.dest?.lon || 69.279737;
+  const cLat = (Number(o.driver_lat) || 0) ? Number(o.driver_lat) : oLat;
+  const cLon = (Number(o.driver_lon) || 0) ? Number(o.driver_lon) : oLon;
+
+  _drvMap = L.map("drvMapBox", { zoomControl: false, attributionControl: false });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(_drvMap);
+  L.polyline([[oLat, oLon], [dLat, dLon]], { color: "#C6A36A", weight: 4, dashArray: "8 8", opacity: 0.8 }).addTo(_drvMap);
+  _drvDoneLine = L.polyline([[oLat, oLon], [cLat, cLon]], { color: "#10B981", weight: 5 }).addTo(_drvMap);
+  L.marker([oLat, oLon], { icon: L.divIcon({ className: "", html: `<div class="ud-pin ud-pin-a">A</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(_drvMap).bindPopup("🏛 Universal Decor (Ombor)");
+  L.marker([dLat, dLon], { icon: L.divIcon({ className: "", html: `<div class="ud-pin ud-pin-b">B</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(_drvMap).bindPopup("📍 Mijoz manzili");
+  _drvCarMarker = L.marker([cLat, cLon], { icon: L.divIcon({ className: "", html: `<div class="ud-car-ic">🚕</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(_drvMap);
+  _drvMap.fitBounds(L.latLngBounds([[oLat, oLon], [dLat, dLon], [cLat, cLon]]), { padding: [32, 32] });
+}
+
+function _updateDrvCarUi(trk, o) {
+  if (!trk) return;
+  const cLat = trk.car.lat, cLon = trk.car.lon;
+  if (_drvCarMarker) _drvCarMarker.setLatLng([cLat, cLon]);
+  if (_drvDoneLine && o) _drvDoneLine.setLatLngs([[o.origin.lat, o.origin.lon], [cLat, cLon]]);
+  if (el("drvEtaTxt")) el("drvEtaTxt").textContent = trk.tracking_active === 2 ? "🏁 Manzilga yetib kelindi" : `🚕 Yo'lda · ~${trk.eta_min} daq`;
+  if (el("drvDistTxt")) el("drvDistTxt").textContent = `${trk.distance_km} km`;
+}
+
+async function startDriverGps(oid) {
+  const o = _drvOrders.find(x => x.order_id === oid);
+  if (_drvSimTimer) { clearInterval(_drvSimTimer); _drvSimTimer = null; }
+  const sendPos = async (lat, lon, isStart = false) => {
+    try {
+      const ep = isStart ? `/api/driver/orders/${encodeURIComponent(oid)}/start` : `/api/driver/orders/${encodeURIComponent(oid)}/location`;
+      const res = await api(ep, { method: "POST", body: JSON.stringify({ lat, lon }) });
+      _updateDrvCarUi(res.tracking, o);
+    } catch (_) {}
+  };
+  if (!navigator.geolocation) {
+    await sendPos(o?.origin?.lat || 41.3770856, o?.origin?.lon || 69.3858812, true);
+    toast("📍 Boshlandi (GPS topilmadi — Simulyatsiyadan foydalaning)");
+    return;
+  }
+  let started = false;
+  let lastSent = 0;
+  navigator.geolocation.getCurrentPosition(
+    async pos => { started = true; await sendPos(pos.coords.latitude, pos.coords.longitude, true); toast("🚕 Yo'lga chiqildi! Mijoz xaritada ko'rmoqda"); },
+    async () => { started = true; await sendPos(o?.origin?.lat || 41.3770856, o?.origin?.lon || 69.3858812, true); toast("🚕 Boshlandi (GPS ruxsati berilmadi)"); },
+    { enableHighAccuracy: true, timeout: 6000 }
+  );
+  _drvWatchId = navigator.geolocation.watchPosition(
+    pos => {
+      const now = Date.now();
+      if (now - lastSent < 3500 || !started) return;
+      lastSent = now;
+      sendPos(pos.coords.latitude, pos.coords.longitude, false);
+    },
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 3000 }
+  );
+}
+
+async function startDriverSim(oid) {
+  const o = _drvOrders.find(x => x.order_id === oid);
+  if (!o) return;
+  if (_drvWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(_drvWatchId); _drvWatchId = null; }
+  if (_drvSimTimer) { clearInterval(_drvSimTimer); _drvSimTimer = null; }
+  const oLat = o.origin.lat, oLon = o.origin.lon, dLat = o.dest.lat, dLon = o.dest.lon;
+  let step = 0, totalSteps = 20;
+  try {
+    const r0 = await api(`/api/driver/orders/${encodeURIComponent(oid)}/start`, { method: "POST", body: JSON.stringify({ lat: oLat, lon: oLon }) });
+    _updateDrvCarUi(r0.tracking, o);
+    toast("🎬 Demo harakat A → B boshlandi!");
+  } catch (e) { toast("❌ " + e.message); return; }
+  _drvSimTimer = setInterval(async () => {
+    step++;
+    const t = Math.min(1, step / totalSteps);
+    const lat = oLat + (dLat - oLat) * t;
+    const lon = oLon + (dLon - oLon) * t;
+    try {
+      const r = await api(`/api/driver/orders/${encodeURIComponent(oid)}/location`, { method: "POST", body: JSON.stringify({ lat, lon }) });
+      _updateDrvCarUi(r.tracking, o);
+    } catch (_) {}
+    if (step >= totalSteps) { clearInterval(_drvSimTimer); _drvSimTimer = null; toast("🏁 B nuqtaga yetib keldi!"); }
+  }, 2000);
+}
+
+async function markDriverArrived(oid) {
+  stopDriverTracking();
+  try {
+    await api(`/api/driver/orders/${encodeURIComponent(oid)}/arrived`, { method: "POST", body: "{}" });
+    _origCloseModal();
+    toast("✅ Yetib keldingiz! Mijozga tasdiqlash so'rovi yuborildi");
+    await loadDriverDashboard();
+  } catch (e) { toast("❌ " + e.message); }
+}
+
+async function impersonateStaff(sid) {
+  try {
+    const res = await api(`/api/staff-accounts/${sid}/impersonate`, { method: "POST", body: "{}" });
+    localStorage.setItem("ud_owner_backup", JSON.stringify({ token, adminInfo }));
+    token = res.token;
+    adminInfo = res.admin;
+    curTab = "stats";
+    localStorage.setItem("ud_admin_token", token);
+    localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+    toast(`👁 ${adminInfo.full_name} paneliga o'tildi`);
+    enterPanel();
+  } catch (e) { toast("❌ " + e.message); }
+}
+
+function exitImpersonate() {
+  try {
+    const bak = JSON.parse(localStorage.getItem("ud_owner_backup") || "null");
+    localStorage.removeItem("ud_owner_backup");
+    if (bak && bak.token && bak.adminInfo) {
+      token = bak.token;
+      adminInfo = bak.adminInfo;
+      curTab = "depts";
+      localStorage.setItem("ud_admin_token", token);
+      localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+      toast("👑 Bosh Admin paneliga qaytildi");
+      enterPanel();
+      return;
+    }
+  } catch (_) {}
+  logout();
+}
+
 (async function init() {
   try {
     if (tg) {
@@ -1817,14 +2057,15 @@ async function inspectStaffCustomerChat(uid) {
     }
   } catch (e) {}
   if (token) { enterPanel(); return; }
+  const manualOut = localStorage.getItem("ud_manual_logout") === "1";
   try {
     const st = await api("/api/auth/status", { method: "POST", body: JSON.stringify({ initData: tg ? tg.initData : "" }) });
-    if (st.tg_verified && st.auto_token && st.admin) {
+    if (!manualOut && st.tg_verified && st.auto_token && st.admin) {
       token = st.auto_token; adminInfo = st.admin;
       localStorage.setItem("ud_admin_token", token);
       localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
       enterPanel();
     } else if (st.tg_verified && st.needs_setup) renderSetup(false);
-    else renderLogin("", st.username || "");
+    else renderLogin("", manualOut ? "" : (st.username || ""));
   } catch (e) { renderLogin(); }
 })();
