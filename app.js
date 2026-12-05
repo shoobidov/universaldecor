@@ -2,7 +2,7 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=29";
+const IMG_V = "?v=30";
 let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
@@ -107,7 +107,7 @@ const T = {
     ustaBtn:"🚚 Yetkazib berish", ustaCardSub:"Telefon va manzil qoldiring — tezda yetkazamiz",
     ustaOk:"✅ Yetkazib berish so'rovingiz yuborildi!",
     outOfStock:"Tugagan", unavailable:"Vaqtincha yo'q",
-    payInfo:"To'lov uchun: +998 94 400 44 34 · @qwerty_00728 bilan bog'laning",
+    payInfo:"To'lov uchun: +998 91 797 58 58 (Murod) · @universaldecorcall bilan bog'laning",
     payUploadBtn:"💳 To'lov chekini yuklash", payCardSub:"Chek yuboring — tasdiqlanguncha jarayonda bo'ladi",
     channelTitle:"Telegram kanal", igTitle:"Instagram",
     heroEye:"✨ Premium dekor materiallari", heroH:"Interyeringizga nafislik",
@@ -158,7 +158,7 @@ const T = {
     ustaBtn:"🚚 Заказать доставку", ustaCardSub:"Оставьте телефон и адрес — мы доставим заказ",
     ustaOk:"✅ Заявка на доставку отправлена!",
     outOfStock:"Нет в наличии", unavailable:"Нет в наличии",
-    payInfo:"Для оплаты свяжитесь: +998 94 400 44 34 · @qwerty_00728",
+    payInfo:"Для оплаты свяжитесь: +998 91 797 58 58 (Мурод) · @universaldecorcall",
     payUploadBtn:"💳 Загрузить чек оплаты", payCardSub:"Отправьте чек — статус обновится после проверки",
     channelTitle:"Telegram канал", igTitle:"Instagram",
     heroEye:"✨ Премиум декор материалы", heroH:"Элегантность\nвашему интерьеру",
@@ -261,7 +261,7 @@ function applyLangChrome(){
     if(T[lang][k]) node.textContent = T[lang][k];
   });
   el("callTitle").textContent = t("callTitle");
-  el("callNum").textContent = CONTACT.phone;
+  el("callNum").textContent = CONTACT.phone + " · Murod";
   el("callDialBtn").textContent = t("callDial");
   el("callDialBtn").href = "tel:" + CONTACT.phone.replace(/\s/g, "");
   el("callCopyBtn").textContent = t("callCopy");
@@ -331,7 +331,7 @@ function fmtTotals({ sumUzs, sumUsd, hasAsk }){
 function specLine(p){ return p.specs.slice(0,2).map(s=>s[1]).join(" · "); }
 
 /* ═══════════ RENDER: HOME ═══════════ */
-const HERO_SLIDES = ["img/panel_Klassika.jpg","img/panel_Kamen.jpg","img/panel_Obemnye_volny.jpg","img/panel_Lepestok.jpg"];
+const HERO_SLIDES = ["img/PR_registon.jpg","img/PR_qoya_240.jpg","img/PR_xiva.jpg","img/PR_sohil_tosh.jpg","img/PR_shaxrisabz.jpg","img/PR_navoiy.jpg"];
 let heroIdx = 0, heroTimer = null;
 
 function renderHome(){
@@ -404,6 +404,14 @@ function renderHome(){
         <div class="sec-l" onclick="openCat('panel')">${t("all")} →</div></div>
     </div>
     <div class="prod-grid">${panels.map((p,i)=>cardHtml(p,i)).join("")}</div>` : ""}
+
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t">${lang==="ru"?"PDF Каталоги":"PDF Kataloglar"}</div></div>
+    </div>
+    <div class="news-strip">
+      <div class="news-c" style="cursor:pointer" onclick="openPdf('docs/Universal_Decor_Katalog.pdf')"><b>📄 Universal Decor Katalog (PDF)</b><p>${lang==="ru"?"Тяга (UD), Фасад, Термопанель, Пенопласт, Полистирол — полный каталог":"Tyaga (UD), Fasad, Termopanel, Penoplast, Polisterol — to'liq katalog"}</p></div>
+      <div class="news-c" style="cursor:pointer" onclick="openPdf('docs/Polurutan_Decor_Katalog.pdf')"><b>🏛 Polurutan Decor Katalog (PDF)</b><p>${lang==="ru"?"27 видов 3D полиуретановых панелей для стен (1.20×0.60, 2.40×0.80, 3×1.20)":"27 xil 3D polurutan dekor panellar to'plami (1.20×0.60, 2.40×0.80, 3×1.20)"}</p></div>
+    </div>
 
     ${STORE_REVIEWS.length ? `
     <div class="sec">
@@ -738,7 +746,7 @@ function renderCalc(){
         </div>
         <div class="field-row">
           <div class="field"><label>${t("reserve")}</label><input type="text" inputmode="decimal" id="rsv" value="10"></div>
-          <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot (narx smeta)"}</label><select id="cProdP">${calcProdOptionsHtml(["plintus","molding","duro"])}</select></div>
+          <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot (narx smeta)"}</label><select id="cProdP">${calcProdOptionsHtml(["plintus","duro"])}</select></div>
         </div>
         <button class="btn-primary" onclick="calcPlintus()">${t("calcBtn")}</button>
         <div class="calc-res" id="resP"></div>
@@ -768,7 +776,7 @@ function renderCalc(){
           <div class="field"><label>Eni (sm)</label><input type="text" inputmode="decimal" id="wCw" value="60"></div>
           <div class="field"><label>Bo'yi (sm)</label><input type="text" inputmode="decimal" id="wCh" value="120"></div>
         </div>
-        <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot tanlash (smeta)"}</label><select id="cProdW">${calcProdOptionsHtml(["panel","polibeton","fasad","duro"])}</select></div>
+        <div class="field"><label>${lang==="ru"?"Товар (смета)":"Mahsulot tanlash (smeta)"}</label><select id="cProdW">${calcProdOptionsHtml(["panel","polibeton","termopanel","fasad","duro"])}</select></div>
         <button class="btn-primary" onclick="calcPanel()">${t("calcBtn")}</button>
         <div class="calc-res" id="resPanel"></div>
       </div>`;
@@ -802,7 +810,7 @@ function renderCalc(){
           <div class="field"><label>Panel / Podlojka maydoni (m²)</label><input type="text" inputmode="decimal" id="gArea" placeholder="18"></div>
           <div class="field"><label>Plintus / Molding (metr)</label><input type="text" inputmode="decimal" id="gMeters" placeholder="24"></div>
         </div>
-        <div class="field"><label>Kley yoki Podlojka mahsuloti</label><select id="cProdG">${calcProdOptionsHtml(["penokley","podlojka"])}</select></div>
+        <div class="field"><label>Kley yoki Podlojka mahsuloti</label><select id="cProdG">${calcProdOptionsHtml(["podlojka","penoshit","penoplast"])}</select></div>
         <button class="btn-primary" onclick="calcGlue()">${t("calcBtn")}</button>
         <div class="calc-res" id="resGlue"></div>
       </div>`;
@@ -915,7 +923,9 @@ function renderProfile(){
         <div class="irow" onclick="openSellerChat('')"><div class="i">💬</div><div class="t"><b>${t("mSeller")}</b><span>${t("sellerCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openUsta()"><div class="i">🚚</div><div class="t"><b>${t("ustaTitle")}</b><span>${t("ustaCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openPayUpload()"><div class="i">💳</div><div class="t"><b>${t("mPay")}</b><span>${t("payCardSub")}</span></div><div class="arr">›</div></div>
-        <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone} · ${CONTACT.payTg || "@qwerty_00728"}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone} (Murod) · ${CONTACT.payTg || "@universaldecorcall"}</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openPdf('docs/Universal_Decor_Katalog.pdf')"><div class="i">📄</div><div class="t"><b>Universal Decor Katalog (PDF)</b><span>Tyaga (UD), Fasad, Termopanel, Polisterol</span></div><div class="arr">›</div></div>
+        <div class="irow" onclick="openPdf('docs/Polurutan_Decor_Katalog.pdf')"><div class="i">🏛️</div><div class="t"><b>Polurutan Decor Katalog (PDF)</b><span>27 xil 3D polurutan dekor panellar</span></div><div class="arr">›</div></div>
         <div class="irow"><div class="i">🕐</div><div class="t"><b>${t("hours")}</b><span>${t("hoursV")}</span></div></div>
         <div class="irow" onclick="openMap()"><div class="i">📍</div><div class="t"><b>${t("addr")}</b><span>${CONTACT.addr} · ${t("viewMap")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openChannel()"><div class="i">📢</div><div class="t"><b>${t("channelTitle")}</b><span>${CONTACT.channelName || "@Universaldecoruzb"}</span></div><div class="arr">›</div></div>
@@ -1292,6 +1302,11 @@ function openChannel(){
 }
 function openIg(){
   const url = CONTACT.igUrl || "https://instagram.com/universaldecor.uz";
+  try{ if(tg && tg.openLink){ tg.openLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+function openPdf(rel){
+  const url = new URL(rel, location.href).href;
   try{ if(tg && tg.openLink){ tg.openLink(url); return; } }catch(e){}
   window.open(url, "_blank");
 }

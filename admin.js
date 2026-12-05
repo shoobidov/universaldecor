@@ -1474,8 +1474,8 @@ function renderSystemTab() {
       <div class="card">
         <b style="display:block;margin-bottom:8px">🏪 Umumiy do'kon sozlamalari</b>
         <div class="grid2" style="margin-bottom:6px">
-          <div class="field"><label>Telefon</label><input id="ssPhone" value="${esc(ss.phone || "+998 94 400 44 34")}"></div>
-          <div class="field"><label>Menejer</label><input id="ssPayTg" value="${esc(ss.payTg || "@qwerty_00728")}"></div>
+          <div class="field"><label>Telefon</label><input id="ssPhone" value="${esc(ss.phone || "+998 91 797 58 58")}"></div>
+          <div class="field"><label>Menejer</label><input id="ssPayTg" value="${esc(ss.payTg || "@universaldecorcall")}"></div>
           <div class="field"><label>Ish vaqti</label><input id="ssHours" value="${esc(ss.hours || "Har kuni 9:00 – 19:00")}"></div>
           <div class="field"><label>Manzil</label><input id="ssAddr" value="${esc(ss.addr || "Intilish 19, Qibray tumani")}"></div>
           <div class="field"><label>Telegram kanal</label><input id="ssChan" value="${esc(ss.channelName || "@Universaldecoruzb")}"></div>
