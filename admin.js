@@ -199,6 +199,7 @@ async function doLogin() {
 }
 
 function logout() {
+  clearInterval(window._udAutoTimer); window._udAutoTimer = null;
   token = ""; adminInfo = null;
   curTab = "stats"; statsSub = "sales";
   localStorage.removeItem("ud_admin_token");
@@ -208,14 +209,19 @@ function logout() {
 
 function updateNavBadges(stats) {
   if (!stats) return;
+  const bo = el("bdgOrd");
+  if (bo && "orders_new" in stats) {
+    const oc = Number(stats.orders_new || 0);
+    bo.textContent = oc; bo.style.display = oc > 0 ? "grid" : "none";
+  }
   const bp = el("bdgPay");
-  if (bp) {
-    const c = stats.pay_pending || 0;
+  if (bp && "pay_pending" in stats) {
+    const c = Number(stats.pay_pending || 0);
     bp.textContent = c; bp.style.display = c > 0 ? "grid" : "none";
   }
   const bc = el("bdgChat");
-  if (bc) {
-    const cu = stats.chat_unread || 0;
+  if (bc && "chat_unread" in stats) {
+    const cu = Number(stats.chat_unread || 0);
     bc.textContent = cu; bc.style.display = cu > 0 ? "grid" : "none";
   }
 }
@@ -604,7 +610,7 @@ function openSelfPwdModal() {
     <h3 style="font-size:16px;margin-bottom:10px">🔑 Parolimni o'zgartirish</h3>
     <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
     <input id="newPwd" type="password" placeholder="Yangi parol (kamida 4 belgi)" style="margin-bottom:10px">
-    <div style="display:flex;gap:8px"><button class="btn" onclick="changePwd();closeModal()">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
+    <div style="display:flex;gap:8px"><button class="btn" onclick="changePwd(true)">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
   `);
 }
 
@@ -983,6 +989,7 @@ async function toggleStock(pid, stock) {
 async function loadOrders() {
   const [res, dres] = await Promise.all([api("/api/orders"), api("/api/drivers")]);
   cache.orders = res.orders || []; cache.drivers = dres.drivers || [];
+  updateNavBadges({ orders_new: cache.orders.filter(o => o.status === "new").length });
   renderOrders();
 }
 
@@ -1090,7 +1097,7 @@ async function toggleReviewPublish(oid, published) {
   try {
     const res = await api(`/api/orders/${encodeURIComponent(oid)}/review-publish`, { method: "POST", body: JSON.stringify({ published }) });
     toast(published ? (res.sync_ok ? "📢 Fikr do'konga chiqarildi!" : "✅ Chop etildi") : "🔒 Do'kondan yashirildi");
-    await loadOrders();
+    if (curTab === "stats") await loadStats(); else await loadOrders();
   } catch (e) { toast("❌ " + e.message); }
 }
 
@@ -1470,10 +1477,17 @@ async function toggleStaffAcc(sid, active) {
   try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ active }) }); toast(active ? "🟢 Faollashdi" : "🔴 Bloklandi"); await loadDepts(); }
   catch (e) { toast("❌ " + e.message); }
 }
-async function resetStaffAccPwd(sid, uname) {
-  const pwd = prompt(`@${uname} uchun yangi parol (kamida 4 belgi):`);
-  if (!pwd) return;
-  try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ password: pwd }) }); toast("🔑 Parol yangilandi"); }
+function resetStaffAccPwd(sid, uname) {
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:8px">🔑 Parolni yangilash · @${esc(uname)}</h3>
+    <div class="field"><label>Yangi parol (kamida 4 belgi)</label><input id="saResetPwdIn" type="password" placeholder="••••"></div>
+    <div style="display:flex;gap:8px"><button class="btn" onclick="submitResetStaffPwd(${sid})">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
+  `);
+}
+async function submitResetStaffPwd(sid) {
+  const pwd = (el("saResetPwdIn")?.value || "").trim();
+  if (pwd.length < 4) { toast("Kamida 4 belgi kiriting"); return; }
+  try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ password: pwd }) }); closeModal(); toast("🔑 Parol yangilandi"); }
   catch (e) { toast("❌ " + e.message); }
 }
 async function delStaffAcc(sid) {
@@ -1543,7 +1557,17 @@ async function addDept() { const name = el("newDeptName").value.trim(); if (!nam
 async function delDept(id) { try { await api(`/api/departments/${id}`, { method: "DELETE" }); toast("🗑 O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function addStaff(deptId) { const v = el("st_" + deptId).value.trim(); if (!v) return; const body = v.startsWith("@") || isNaN(Number(v)) ? { username: v } : { user_id: v }; try { await api(`/api/departments/${deptId}/staff`, { method: "POST", body: JSON.stringify(body) }); toast("✅ Biriktirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function delStaff(id) { try { await api(`/api/staff/${id}`, { method: "DELETE" }); toast("✖️ Olib tashlandi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
-async function changePwd() { const old_password = el("oldPwd").value, new_password = el("newPwd").value; try { await api("/api/password", { method: "POST", body: JSON.stringify({ old_password, new_password }) }); toast("✅ Parol yangilandi"); el("oldPwd").value = ""; el("newPwd").value = ""; } catch (e) { toast("❌ " + e.message); } }
+async function changePwd(closeOnOk = false) {
+  const old_password = el("oldPwd")?.value || "", new_password = el("newPwd")?.value || "";
+  if (new_password.length < 4) { toast("Yangi parol kamida 4 belgi bo'lsin"); return; }
+  try {
+    await api("/api/password", { method: "POST", body: JSON.stringify({ old_password, new_password }) });
+    if (el("oldPwd")) el("oldPwd").value = "";
+    if (el("newPwd")) el("newPwd").value = "";
+    if (closeOnOk) closeModal();
+    toast("✅ Parol yangilandi");
+  } catch (e) { toast("❌ " + e.message); }
+}
 
 /* ─── 6. CHATLAR (MIJOZ ↔ HODIM, TELEGRAMDEK) & ADMIN NAZORAT ─── */
 async function ensureStaffAccountsLoaded() {
@@ -1606,7 +1630,7 @@ function renderChatThreads() {
       <div class="card staff-click" onclick="openChatThread(${t.customer_uid})">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
           <b>👤 ${esc(t.customer_name || ("Mijoz " + t.customer_uid))}</b>
-          <div style="display:flex;gap:4px;flex-wrap:wrap">${unBadge}${isOwner() ? stBadge : ""}</div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">${unBadge}${(isOwner() || !t.staff_username) ? stBadge : ""}</div>
         </div>
         <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:5px">${t.phone ? "📞 " + esc(t.phone) + " · " : ""}${t.order_id ? "№" + esc(t.order_id) + " · " : ""}${esc(t.last_at || "")}</div>
         <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}${esc(t.last_text || "")}</div>
