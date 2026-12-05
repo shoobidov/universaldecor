@@ -1047,6 +1047,7 @@ function renderOrders() {
         </div>
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ` · <b style="color:var(--gold)">Yangi (qabul qilinmagan)</b>`}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
+        ${(o.pickup_photo || o.delivery_photo) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${o.pickup_photo ? `<button class="btn-sm btn-navy" onclick="zoomReceipt('${API_BASE}/api/uploads/${esc(o.pickup_photo)}')">📸 Yuk olingan</button>` : ""}${o.delivery_photo ? `<button class="btn-sm btn-ok" onclick="zoomReceipt('${API_BASE}/api/uploads/${esc(o.delivery_photo)}')">📸 Topshirilgan</button>` : ""}</div>` : ""}
         ${clientBox}
         ${showDet && o.details_text ? `<div class="ord-det">${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
         <div style="display:flex;gap:5px;flex-wrap:wrap">${actionsHtml}</div>
@@ -2007,9 +2008,10 @@ async function inspectStaffCustomerChat(uid) {
   } catch (e) { el("modBox").innerHTML = `<div style="color:var(--err)">❌ ${esc(e.message)}</div><button class="btn-sm btn-navy" style="margin-top:8px;width:100%" onclick="renderStaffProfileModal()">← Orqaga</button>`; }
 }
 
-/* ─── 7. HAYDOVCHI PANELI (YANDEX-STYLE LIVE A -> B XARITA) ─── */
+/* ─── 7. HAYDOVCHI PANELI (YANDEX-STYLE LIVE A -> B XARITA + MAJBURIY FOTO) ─── */
 let _drvOrders = [];
 let _drvMap = null, _drvCarMarker = null, _drvDoneLine = null, _drvWatchId = null, _drvSimTimer = null, _drvActiveOid = "";
+let _drvPickupB64 = "", _drvDeliveryB64 = "";
 
 function stopDriverTracking() {
   if (_drvWatchId !== null && navigator.geolocation) {
@@ -2022,6 +2024,35 @@ function stopDriverTracking() {
 
 const _origCloseModal = closeModal;
 closeModal = function () { stopDriverTracking(); _origCloseModal(); };
+
+function readDriverPhoto(inp, kind, prevId, lblId) {
+  const file = inp.files && inp.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const maxD = 1000;
+      let w = img.width, h = img.height;
+      if (w > maxD || h > maxD) {
+        if (w >= h) { h = Math.round(h * maxD / w); w = maxD; }
+        else { w = Math.round(w * maxD / h); h = maxD; }
+      }
+      const cvs = document.createElement("canvas");
+      cvs.width = w; cvs.height = h;
+      cvs.getContext("2d").drawImage(img, 0, 0, w, h);
+      const b64 = cvs.toDataURL("image/jpeg", 0.85);
+      if (kind === "pickup") _drvPickupB64 = b64; else _drvDeliveryB64 = b64;
+      const pv = el(prevId), lb = el(lblId);
+      if (pv) { pv.src = b64; pv.style.display = "block"; }
+      if (lb) lb.textContent = "✅ Foto tanlandi (" + (kind === "pickup" ? "Olingan" : "Topshirilgan") + ")";
+      const arrBtn = el("drvArrivedBtn");
+      if (kind === "delivery" && arrBtn) { arrBtn.disabled = false; arrBtn.style.opacity = "1"; }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 
 async function loadDriverDashboard(silent = false) {
   const res = await api("/api/driver/orders");
@@ -2069,6 +2100,9 @@ function openDriverMap(oid) {
   const o = _drvOrders.find(x => x.order_id === oid);
   if (!o) return;
   _drvActiveOid = oid;
+  _drvPickupB64 = "";
+  _drvDeliveryB64 = "";
+  const hasPickup = Boolean(o.pickup_photo);
   openModal(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <div>
@@ -2078,15 +2112,25 @@ function openDriverMap(oid) {
       <button class="btn-sm btn-navy" onclick="closeModal()">✖️</button>
     </div>
     <div class="drv-eta-bar">
-      <span id="drvEtaTxt">📍 Tayyor · Start bosing</span>
+      <span id="drvEtaTxt">📍 Tayyor · Yuk suratini yuklang va Start bosing</span>
       <span id="drvDistTxt" style="color:var(--gold2);font-weight:700">— km</span>
     </div>
     <div id="drvMapBox" class="drv-map"></div>
-    <div class="grid2" style="margin-bottom:8px">
-      <button class="btn" id="drvStartBtn" onclick="startDriverGps('${esc(oid)}')">🚗 Yo'lga chiqish (GPS)</button>
-      <button class="btn btn-navy" id="drvSimBtn" onclick="startDriverSim('${esc(oid)}')">🎬 A → B Simulyatsiya</button>
+    <div class="card" style="padding:10px;margin-bottom:8px">
+      <div style="font-size:12px;font-weight:700;margin-bottom:5px" id="drvPickLbl">${hasPickup ? "✅ 1. Yuk olingan surat yuklangan" : "📸 1. Yukni olganlik surati (majburiy) *"}</div>
+      <input type="file" accept="image/*" capture="environment" onchange="readDriverPhoto(this,'pickup','drvPickPrev','drvPickLbl')">
+      <img id="drvPickPrev" src="${hasPickup ? `${API_BASE}/api/uploads/${esc(o.pickup_photo)}` : ""}" style="display:${hasPickup ? "block" : "none"};width:100%;max-height:110px;object-fit:cover;border-radius:9px;margin-top:6px">
+      <div class="grid2" style="margin-top:8px;margin-bottom:0">
+        <button class="btn" id="drvStartBtn" onclick="startDriverGps('${esc(oid)}')">🚗 Yukni oldim (GPS)</button>
+        <button class="btn btn-navy" id="drvSimBtn" onclick="startDriverSim('${esc(oid)}')">🎬 A → B Demo</button>
+      </div>
     </div>
-    <button class="btn-sm btn-ok" style="width:100%;padding:11px;font-size:13px" onclick="markDriverArrived('${esc(oid)}')">📍 Yetib keldim · Mijozdan tasdiq so'rash</button>
+    <div class="card" style="padding:10px;margin-bottom:4px;border-color:rgba(16,185,129,.45)">
+      <div style="font-size:12px;font-weight:700;margin-bottom:5px" id="drvDlvLbl">📸 2. Yukni topshirganlik surati (tasdiqlash uchun majburiy) *</div>
+      <input type="file" accept="image/*" capture="environment" onchange="readDriverPhoto(this,'delivery','drvDlvPrev','drvDlvLbl')">
+      <img id="drvDlvPrev" style="display:none;width:100%;max-height:110px;object-fit:cover;border-radius:9px;margin-top:6px">
+      <button class="btn-sm btn-ok" id="drvArrivedBtn" style="width:100%;padding:11px;font-size:13px;margin-top:8px" onclick="markDriverArrived('${esc(oid)}')">📍 Yukni topshirdim · Tasdiqlash</button>
+    </div>
   `);
   setTimeout(() => initDriverLeaflet(o), 60);
 }
@@ -2126,17 +2170,23 @@ function _updateDrvCarUi(trk, o) {
 
 async function startDriverGps(oid) {
   const o = _drvOrders.find(x => x.order_id === oid);
+  if (!_drvPickupB64 && !o?.pickup_photo) {
+    toast("📸 Avval yukni olganingiz haqida foto surat yuklang!");
+    return;
+  }
   if (_drvSimTimer) { clearInterval(_drvSimTimer); _drvSimTimer = null; }
   const sendPos = async (lat, lon, isStart = false) => {
     try {
       const ep = isStart ? `/api/driver/orders/${encodeURIComponent(oid)}/start` : `/api/driver/orders/${encodeURIComponent(oid)}/location`;
-      const res = await api(ep, { method: "POST", body: JSON.stringify({ lat, lon }) });
+      const payload = isStart ? { lat, lon, photo_b64: _drvPickupB64 } : { lat, lon };
+      const res = await api(ep, { method: "POST", body: JSON.stringify(payload) });
+      if (isStart && res.tracking?.pickup_photo && o) o.pickup_photo = res.tracking.pickup_photo;
       _updateDrvCarUi(res.tracking, o);
-    } catch (_) {}
+    } catch (e) { if (isStart) toast("❌ " + e.message); }
   };
   if (!navigator.geolocation) {
     await sendPos(o?.origin?.lat || 41.3770856, o?.origin?.lon || 69.3858812, true);
-    toast("📍 Boshlandi (GPS topilmadi — Simulyatsiyadan foydalaning)");
+    toast("📍 Boshlandi (GPS topilmadi — Demo tugmasidan foydalaning)");
     return;
   }
   let started = false;
@@ -2161,12 +2211,17 @@ async function startDriverGps(oid) {
 async function startDriverSim(oid) {
   const o = _drvOrders.find(x => x.order_id === oid);
   if (!o) return;
+  if (!_drvPickupB64 && !o.pickup_photo) {
+    toast("📸 Avval yukni olganingiz haqida foto surat yuklang!");
+    return;
+  }
   if (_drvWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(_drvWatchId); _drvWatchId = null; }
   if (_drvSimTimer) { clearInterval(_drvSimTimer); _drvSimTimer = null; }
   const oLat = o.origin.lat, oLon = o.origin.lon, dLat = o.dest.lat, dLon = o.dest.lon;
   let step = 0, totalSteps = 20;
   try {
-    const r0 = await api(`/api/driver/orders/${encodeURIComponent(oid)}/start`, { method: "POST", body: JSON.stringify({ lat: oLat, lon: oLon }) });
+    const r0 = await api(`/api/driver/orders/${encodeURIComponent(oid)}/start`, { method: "POST", body: JSON.stringify({ lat: oLat, lon: oLon, photo_b64: _drvPickupB64 }) });
+    if (r0.tracking?.pickup_photo) o.pickup_photo = r0.tracking.pickup_photo;
     _updateDrvCarUi(r0.tracking, o);
     toast("🎬 Demo harakat A → B boshlandi!");
   } catch (e) { toast("❌ " + e.message); return; }
@@ -2179,18 +2234,30 @@ async function startDriverSim(oid) {
       const r = await api(`/api/driver/orders/${encodeURIComponent(oid)}/location`, { method: "POST", body: JSON.stringify({ lat, lon }) });
       _updateDrvCarUi(r.tracking, o);
     } catch (_) {}
-    if (step >= totalSteps) { clearInterval(_drvSimTimer); _drvSimTimer = null; toast("🏁 B nuqtaga yetib keldi!"); }
+    if (step >= totalSteps) { clearInterval(_drvSimTimer); _drvSimTimer = null; toast("🏁 B nuqtaga yetib keldi! Endi topshirganlik suratini yuklang."); }
   }, 2000);
 }
 
 async function markDriverArrived(oid) {
-  stopDriverTracking();
+  if (!_drvDeliveryB64) {
+    toast("📸 Yukni topshirganingiz haqida foto surat yuklang! Rasmsiz tasdiqlash mumkin emas.");
+    return;
+  }
+  const btn = el("drvArrivedBtn");
+  if (btn) btn.disabled = true;
   try {
-    await api(`/api/driver/orders/${encodeURIComponent(oid)}/arrived`, { method: "POST", body: "{}" });
+    await api(`/api/driver/orders/${encodeURIComponent(oid)}/arrived`, {
+      method: "POST",
+      body: JSON.stringify({ photo_b64: _drvDeliveryB64 }),
+    });
+    stopDriverTracking();
     _origCloseModal();
-    toast("✅ Yetib keldingiz! Mijozga tasdiqlash so'rovi yuborildi");
+    toast("✅ Yuk topshirildi! Foto va tasdiqlash so'rovi mijozga yuborildi");
     await loadDriverDashboard();
-  } catch (e) { toast("❌ " + e.message); }
+  } catch (e) {
+    toast("❌ " + e.message);
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function impersonateStaff(sid) {
