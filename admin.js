@@ -1082,7 +1082,7 @@ function renderOrders() {
         <div style="display:flex;gap:5px;flex-wrap:wrap">${actionsHtml}</div>
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Buyurtmalar yo'q</div>`;
-  el("app").innerHTML = `<div class="wrap"><div class="chips">${chips}</div>${rows}</div>`;
+  el("app").innerHTML = `<div class="wrap"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px"><div class="chips" style="flex:1">${chips}</div>${isOwner() ? `<button class="btn-sm btn-err" style="white-space:nowrap;flex-shrink:0" onclick="openCleanupModal('orders')">🧹 Tozalash</button>` : ""}</div>${rows}</div>`;
 }
 
 function openMsgModal(oid) {
@@ -1229,9 +1229,12 @@ function renderPayments() {
 
   const filterCard = `
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
         <b style="font-size:13px">📅 Sana va Holat bo'yicha tanlash (${list.length} ta)</b>
-        ${(payPeriod !== "all" || payStatus !== "all" || payQuery) ? `<button class="btn-sm btn-err" onclick="resetPayFilters()">Tozalash</button>` : ""}
+        <div style="display:flex;gap:5px;align-items:center">
+          ${(payPeriod !== "all" || payStatus !== "all" || payQuery) ? `<button class="btn-sm btn-navy" onclick="resetPayFilters()">Tozalash ↺</button>` : ""}
+          ${isOwner() ? `<button class="btn-sm btn-err" onclick="openCleanupModal('payments')">🧹 O'chirish</button>` : ""}
+        </div>
       </div>
       <div class="chips" style="margin-bottom:6px">${periodBtns}</div>
       <div style="display:flex;gap:6px;margin-bottom:6px">
@@ -1579,6 +1582,11 @@ function renderSystemTab() {
         <input id="oldPwd" type="password" placeholder="Eski parol" style="margin-bottom:8px">
         <input id="newPwd" type="password" placeholder="Yangi parol (kamida 4 belgi)" style="margin-bottom:8px">
         <button class="btn" onclick="changePwd()">Parolni saqlash</button>
+      </div>
+      <div class="card" style="border-color:rgba(239,68,68,.4)">
+        <b style="display:block;margin-bottom:4px;color:var(--err)">🧹 Bazani tozalash (Zakazlar / Cheklar / Chatlar)</b>
+        <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Faqat adminning registratsiya parolini kiritish orqali tasdiqlanadi. Mahsulot katalogi va hodimlar saqlanib qoladi.</div>
+        <button class="btn" style="background:var(--err);color:#fff" onclick="openCleanupModal('all')">🧹 Barchasini tozalash</button>
       </div>`;
   }
 
@@ -1689,6 +1697,55 @@ function resetStaffAccPwd(sid, uname) {
     <div style="display:flex;gap:8px"><button class="btn" onclick="submitResetStaffPwd(${sid})">Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>
   `);
 }
+function openCleanupModal(preset = "all") {
+  if (!isOwner()) { toast("⛔ Faqat Bosh Adminlar uchun"); return; }
+  const chkAll = preset === "all";
+  const chkOrd = chkAll || preset === "orders";
+  const chkPay = chkAll || preset === "payments";
+  const chkChat = chkAll || preset === "chats";
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:6px;color:var(--err)">🧹 Ma'lumotlarni tozalash</h3>
+    <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Mahsulotlar, narxlar, hodimlar va guruh sozlamalari saqlanib qoladi. Tasdiqlash uchun o'zingizning <b>registratsiya parolingizni</b> kiriting.</div>
+    <div style="background:var(--surf2);padding:10px;border-radius:10px;margin-bottom:10px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:7px;cursor:pointer"><input id="clOrd" type="checkbox" ${chkOrd ? "checked" : ""} style="width:auto"> 📦 Buyurtmalar (Zakazlar va Dostavkalar)</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:7px;cursor:pointer"><input id="clPay" type="checkbox" ${chkPay ? "checked" : ""} style="width:auto"> 💳 To'lov cheklari</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer"><input id="clChat" type="checkbox" ${chkChat ? "checked" : ""} style="width:auto"> 💬 Mijozlar bilan chat tarixi</label>
+      <button type="button" class="btn-sm btn-gold" onclick="el('clOrd').checked=true;el('clPay').checked=true;el('clChat').checked=true;">✅ Barchasini belgilash</button>
+    </div>
+    <div class="field"><label>📅 Faqat shu sanagacha tozalash (ixtiyoriy — bo'sh = hammasi)</label><input id="clDate" type="date"></div>
+    <div class="field"><label>🔑 Registratsiya qilingandagi Admin parolingiz *</label><input id="clPwd" type="password" autocomplete="current-password" placeholder="Admin parolingizni kiriting"></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="clBtn" style="background:var(--err);color:#fff" onclick="submitCleanup()">🧹 Tasdiqlash va tozalash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
+  `);
+}
+
+async function submitCleanup() {
+  const targets = [];
+  if (el("clOrd")?.checked) targets.push("orders");
+  if (el("clPay")?.checked) targets.push("payments");
+  if (el("clChat")?.checked) targets.push("chats");
+  if (!targets.length) { toast("Kamida bitta bo'limni belgilang"); return; }
+  const password = el("clPwd")?.value || "";
+  if (!password) { toast("Admin parolingizni kiriting"); return; }
+  const until_date = (el("clDate")?.value || "").trim().slice(0, 10);
+  if (el("clBtn")) el("clBtn").disabled = true;
+  try {
+    const res = await api("/api/admin/cleanup", {
+      method: "POST",
+      body: JSON.stringify({ password, targets, until_date }),
+    });
+    closeModal();
+    const d = res.deleted || {};
+    toast(`✅ Tozalandi: ${d.orders || 0} zakaz, ${d.payments || 0} chek, ${d.chats || 0} chat`);
+    if (curTab === "orders") await loadOrders();
+    else if (curTab === "payments") await loadPayments();
+    else if (curTab === "depts") await loadDepts();
+    else await loadStats();
+  } catch (e) {
+    toast("❌ " + e.message);
+    if (el("clBtn")) el("clBtn").disabled = false;
+  }
+}
+
 async function submitResetStaffPwd(sid) {
   const pwd = (el("saResetPwdIn")?.value || "").trim();
   if (pwd.length < 4) { toast("Kamida 4 belgi kiriting"); return; }
