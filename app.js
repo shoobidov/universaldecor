@@ -247,7 +247,7 @@ function syncBackButton(){
     if(!tg || !tg.BackButton) return;
     const sheetOpen = el("sheet").classList.contains("on");
     const activePage = document.querySelector(".page.active")?.id;
-    const modalOpen = el("chatOv")?.classList.contains("on") || el("ustaOv")?.classList.contains("on") || el("callOv")?.classList.contains("on") || el("revOv")?.classList.contains("on") || el("zoomOv")?.classList.contains("on");
+    const modalOpen = el("trackOv")?.classList.contains("on") || el("chatOv")?.classList.contains("on") || el("ustaOv")?.classList.contains("on") || el("callOv")?.classList.contains("on") || el("revOv")?.classList.contains("on") || el("zoomOv")?.classList.contains("on");
     if(sheetOpen || modalOpen || profileSub || activePage !== "p-home") tg.BackButton.show();
     else tg.BackButton.hide();
   }catch(e){}
@@ -970,6 +970,7 @@ function renderOrdersListHtml(liveList, hdr){
   const rows = list.map(o => {
     const [stLbl, stCol] = LIVE_STATUS_UZ[o.status] || [o.status || "⏳", "#9CA3AF"];
     const canConfirm = o.client_confirmed !== 1 && o.status !== "cancelled" && o.status !== "done";
+    const canTrack = o.status !== "cancelled" && (o.status === "shipping" || o.status === "pending_client" || String(o.delivery_info || "").includes("Xususiy") || String(o.delivery_info || "").includes("🚚"));
     return `
       <div class="info-card" style="padding:12px 14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px">
@@ -979,6 +980,7 @@ function renderOrdersListHtml(liveList, hdr){
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">${esc(o.total || t("priceAsk"))} · ${esc(o.created_at || "")}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          ${canTrack ? `<button class="cmod-sub" type="button" style="padding:6px 10px;font-size:11px;border-color:var(--accent);color:var(--accent2)" onclick="openLiveTrack('${esc(o.order_id)}')">🚕 Kuzatish</button>` : ""}
           ${o.client_confirmed === 1
             ? `<span style="font-size:11px;font-weight:700;color:#10B981">✅ ${o.client_rating || 5}⭐ Tasdiqlangan</span>`
             : (canConfirm ? `<button class="cmod-sub" type="button" style="padding:6px 10px;font-size:11px;background:rgba(198,163,106,.2);color:var(--gold)" onclick="openDeliveryReview('${esc(o.order_id)}')">⭐ Qabul qildim</button>` : "")}
@@ -1138,9 +1140,13 @@ async function submitOrder(){
     toast(lang==="ru"?"Уточните адрес":"Aniqroq manzilni kiriting (ko'cha, uy)");
     el("coAddr")?.focus(); hapticN("error"); return;
   }
+  const savedGeo = store.get("profileInfo", {});
+  const gLat = _clientGeo?.lat || Number(savedGeo.lat || 0) || 0;
+  const gLon = _clientGeo?.lon || Number(savedGeo.lon || 0) || 0;
   store.set("profileInfo", {
     name, phone, region, district, addressDetail, addr: fullAddr,
     deliveryMethod: coDeliveryMethod, payMethod: coPayMethod, comment,
+    lat: gLat, lon: gLon,
   });
   const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id)&&!isProdOos(prod(id)));
   if(!ids.length){ toast(t("outOfStock")); go("cart"); return; }
@@ -1159,6 +1165,7 @@ async function submitOrder(){
     name, phone, region, district, address_detail: addressDetail,
     delivery_method: coDeliveryMethod, pay_method: coPayMethod,
     addr: fullAddr, comment, items,
+    lat: gLat, lon: gLon,
     promo: appliedPromo ? appliedPromo.code : "",
     sum: totals.sumUzs, sumUsd: totals.sumUsd,
     total: totalStr, lang
@@ -1337,13 +1344,15 @@ async function submitUsta(){
   const phone = formatUzPhone(phoneRaw);
   const addr = [region, district, addrDet].filter(Boolean).join(", ");
   const prev = store.get("profileInfo",{});
-  store.set("profileInfo",{...prev, name, phone, region, district, addressDetail: addrDet, addr});
+  const gLat = _clientGeo?.lat || Number(prev.lat || 0) || 0;
+  const gLon = _clientGeo?.lon || Number(prev.lon || 0) || 0;
+  store.set("profileInfo",{...prev, name, phone, region, district, addressDetail: addrDet, addr, lat: gLat, lon: gLon});
   const dateStr = new Date().toLocaleDateString("ru-RU");
   if(tg && tg.initData){
     const btn = el("ustaSendBtn");
     if(btn){ btn.disabled = true; }
     try{
-      const apiRes = await callClientApi("/api/client/submit-delivery", { name, phone, region, district, address_detail: addrDet, addr, date: dateStr });
+      const apiRes = await callClientApi("/api/client/submit-delivery", { name, phone, region, district, address_detail: addrDet, addr, date: dateStr, lat: gLat, lon: gLon });
       if(apiRes && apiRes.ok){
         if(btn){ btn.disabled = false; }
         toast(t("orderOk"));
@@ -1532,6 +1541,205 @@ async function submitClientIssue(){
   }catch(e){ toast("❌ " + e.message); }
 }
 
+/* ─── Jonli kuzatish (Yandex-style Live Delivery Map & Proof Photos) ─── */
+let _clientGeo = null;
+function _prefillGeoIfGranted(){
+  try{
+    const saved = store.get("profileInfo", {});
+    if(saved && typeof saved.lat === "number" && saved.lat) _clientGeo = { lat: saved.lat, lon: saved.lon };
+    if(!navigator.geolocation || !navigator.permissions || typeof navigator.permissions.query !== "function") return;
+    navigator.permissions.query({ name: "geolocation" }).then(res => {
+      if(res.state === "granted"){
+        navigator.geolocation.getCurrentPosition(pos => {
+          const lat = Number(pos.coords.latitude || 0), lon = Number(pos.coords.longitude || 0);
+          if(lat && lon){
+            _clientGeo = { lat, lon };
+            const p = store.get("profileInfo", {});
+            store.set("profileInfo", { ...p, lat, lon });
+          }
+        }, ()=>{}, { maximumAge: 180000, timeout: 4000 });
+      }
+    }).catch(()=>{});
+  }catch(_){}
+}
+
+let _trkOid = "";
+let _trkTimer = null;
+let _trkMap = null;
+let _trkCarMarker = null;
+let _trkRouteLine = null;
+let _trkDoneLine = null;
+let _trkFitted = false;
+let _trkAnimRaf = 0;
+let _trkCurPos = null;
+
+function _clearTrackResources(){
+  if(_trkTimer){ clearInterval(_trkTimer); _trkTimer = null; }
+  if(_trkAnimRaf){ cancelAnimationFrame(_trkAnimRaf); _trkAnimRaf = 0; }
+  if(_trkMap){ try{ _trkMap.remove(); }catch(_){} _trkMap = null; }
+  _trkCarMarker = null;
+  _trkRouteLine = null;
+  _trkDoneLine = null;
+  _trkFitted = false;
+  _trkCurPos = null;
+}
+
+function _animateTrackCar(toLat, toLon){
+  if(!_trkCarMarker){ _trkCurPos = [toLat, toLon]; return; }
+  if(!_trkCurPos || (Math.abs(_trkCurPos[0] - toLat) < 1e-6 && Math.abs(_trkCurPos[1] - toLon) < 1e-6)){
+    _trkCarMarker.setLatLng([toLat, toLon]);
+    _trkCurPos = [toLat, toLon];
+    return;
+  }
+  if(_trkAnimRaf){ cancelAnimationFrame(_trkAnimRaf); _trkAnimRaf = 0; }
+  const fromLat = _trkCurPos[0], fromLon = _trkCurPos[1];
+  const t0 = performance.now(), dur = 1100;
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const lat = fromLat + (toLat - fromLat) * e;
+    const lon = fromLon + (toLon - fromLon) * e;
+    _trkCurPos = [lat, lon];
+    if(_trkCarMarker) _trkCarMarker.setLatLng(_trkCurPos);
+    if(p < 1) _trkAnimRaf = requestAnimationFrame(tick);
+    else _trkAnimRaf = 0;
+  };
+  _trkAnimRaf = requestAnimationFrame(tick);
+}
+
+function closeTrackModal(){
+  _clearTrackResources();
+  _trkOid = "";
+  const ov = el("trackOv");
+  if(ov) ov.classList.remove("on");
+  syncBackButton();
+}
+
+function openLiveTrack(oid){
+  _clearTrackResources();
+  _trkOid = String(oid || "").trim();
+  if(!_trkOid) return;
+  if(el("trkTitle")) el("trkTitle").textContent = "🚕 Buyurtma №" + _trkOid;
+  if(el("trkStatusTxt")) el("trkStatusTxt").textContent = "⏳ Yuklanmoqda...";
+  if(el("trkEtaTxt")) el("trkEtaTxt").textContent = "—";
+  if(el("trkDrvBox")) el("trkDrvBox").innerHTML = "";
+  if(el("trkPhotos")) el("trkPhotos").innerHTML = "";
+  if(el("trkMapBox")) el("trkMapBox").innerHTML = "";
+  const ov = el("trackOv");
+  if(ov) ov.classList.add("on");
+  syncBackButton();
+  setTimeout(() => { _refreshTrackPoll(); }, 70);
+  _trkTimer = setInterval(_refreshTrackPoll, 4000);
+}
+
+async function _refreshTrackPoll(){
+  if(!_trkOid || !el("trackOv")?.classList.contains("on")) return;
+  if(!(tg && tg.initData)){
+    if(el("trkStatusTxt")) el("trkStatusTxt").textContent = "ℹ️ Jonli kuzatish Telegram ichida ishlaydi";
+    if(_trkTimer){ clearInterval(_trkTimer); _trkTimer = null; }
+    return;
+  }
+  try{
+    const res = await callClientApi("/api/client/track-order", { oid: _trkOid });
+    const tr = res && res.tracking;
+    if(!tr) return;
+
+    const stTxt = tr.status === "done"
+      ? "✅ Yetkazildi va tasdiqlandi"
+      : tr.status === "pending_client"
+      ? "📦 Manzilga yetib keldi!"
+      : tr.tracking_active
+      ? "🚕 Haydovchi yo'lda (jonli)"
+      : tr.status === "shipping"
+      ? "🚚 Haydovchiga biriktirildi"
+      : (LIVE_STATUS_UZ[tr.status]?.[0] || tr.status || "⏳ Jarayonda");
+    if(el("trkStatusTxt")) el("trkStatusTxt").textContent = stTxt;
+
+    let etaStr = "—";
+    if(tr.status === "done" || tr.status === "pending_client") etaStr = "🏁 Yetib keldi";
+    else if(typeof tr.eta_min === "number" && tr.tracking_active) etaStr = `~${tr.eta_min} daq · ${tr.distance_km ?? "?"} km`;
+    else if(typeof tr.distance_km === "number") etaStr = `${tr.distance_km} km`;
+    if(el("trkEtaTxt")) el("trkEtaTxt").textContent = etaStr;
+
+    const telHref = String(tr.driver_phone || "").replace(/[^\d+]/g, "");
+    const drvParts = [];
+    if(tr.driver_name || tr.driver_car){
+      drvParts.push(`<div><b>🚖 ${esc(tr.driver_name || "Haydovchi")}</b>${tr.driver_car ? " · " + esc(tr.driver_car) : ""}</div>`);
+    } else if(tr.delivery_info){
+      drvParts.push(`<div><b>🚚 ${esc(tr.delivery_info)}</b></div>`);
+    }
+    if(tr.dest?.addr){
+      drvParts.push(`<div style="margin-top:3px">📍 Manzil: ${esc(tr.dest.addr)}${tr.dest.exact === false ? " (taxminiy)" : ""}</div>`);
+    }
+    if(tr.tracking_updated_at){
+      drvParts.push(`<div style="font-size:11px;opacity:.75;margin-top:2px">🕒 GPS yangilangan: ${esc(tr.tracking_updated_at)}</div>`);
+    }
+    if(telHref){
+      drvParts.push(`<a class="cmod-sub" style="margin-top:8px;padding:8px 12px;font-size:12.5px" href="tel:${esc(telHref)}">📞 Haydovchi: ${esc(tr.driver_phone)}</a>`);
+    }
+    if(tr.status === "pending_client"){
+      drvParts.push(`<button class="btn-primary" type="button" style="margin-top:8px;padding:10px;font-size:13px" data-oid="${esc(_trkOid)}" onclick="const id=this.dataset.oid;closeTrackModal();openDeliveryReview(id)">⭐ Qabul qildim / Tasdiqlash</button>`);
+    }
+    if(el("trkDrvBox")) el("trkDrvBox").innerHTML = drvParts.join("");
+
+    const apiBase = ((await resolveStoreApi()) || STORE_API_URL || "").replace(/\/+$/, "");
+    const phCards = [];
+    if(tr.pickup_photo && apiBase){
+      const src = apiBase + "/api/uploads/" + encodeURIComponent(tr.pickup_photo);
+      phCards.push(`<div class="trk-ph"><b>📸 Yuk olingan</b><img src="${esc(src)}" data-src="${esc(src)}" onclick="openZoom(this.dataset.src)" alt="Yuk"></div>`);
+    }
+    if(tr.delivery_photo && apiBase){
+      const src = apiBase + "/api/uploads/" + encodeURIComponent(tr.delivery_photo);
+      phCards.push(`<div class="trk-ph"><b>✅ Topshirilgan</b><img src="${esc(src)}" data-src="${esc(src)}" onclick="openZoom(this.dataset.src)" alt="Topshirildi"></div>`);
+    }
+    if(el("trkPhotos")){
+      el("trkPhotos").innerHTML = phCards.length ? `<div class="trk-photos">${phCards.join("")}</div>` : "";
+    }
+
+    const A = [Number(tr.origin?.lat || 41.3770856), Number(tr.origin?.lon || 69.3858812)];
+    const B = [Number(tr.dest?.lat || 41.311081), Number(tr.dest?.lon || 69.279737)];
+    const C = [Number(tr.car?.lat || A[0]), Number(tr.car?.lon || A[1])];
+
+    if(typeof L !== "undefined" && el("trkMapBox")){
+      if(!_trkMap){
+        _trkMap = L.map("trkMapBox", { zoomControl: true });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OSM" }).addTo(_trkMap);
+        const mkPin = (lbl) => L.divIcon({ className: "ud-pin", html: lbl, iconSize: [24, 24], iconAnchor: [12, 12] });
+        const mkCar = () => L.divIcon({ className: "ud-car-ic", html: "🚕", iconSize: [28, 28], iconAnchor: [14, 14] });
+        L.marker(A, { icon: mkPin("A") }).addTo(_trkMap).bindPopup(esc(tr.origin?.addr || "Universal Decor ombori"));
+        L.marker(B, { icon: mkPin("B") }).addTo(_trkMap).bindPopup(esc(tr.dest?.addr || "Mijoz manzili"));
+        _trkDoneLine = L.polyline([A, C], { color: "#10B981", weight: 4, opacity: 0.85 }).addTo(_trkMap);
+        _trkRouteLine = L.polyline([C, B], { color: "#E86F33", weight: 4, dashArray: "7 6" }).addTo(_trkMap);
+        _trkCarMarker = L.marker(C, { icon: mkCar(), zIndexOffset: 500 }).addTo(_trkMap);
+        _trkCurPos = C;
+        _trkMap.fitBounds(L.latLngBounds([A, B, C]), { padding: [32, 32] });
+        _trkFitted = true;
+        setTimeout(() => { try{ _trkMap && _trkMap.invalidateSize(); }catch(_){} }, 120);
+      } else {
+        _animateTrackCar(C[0], C[1]);
+        if(_trkDoneLine) _trkDoneLine.setLatLngs([A, C]);
+        if(_trkRouteLine) _trkRouteLine.setLatLngs([C, B]);
+        if(!_trkFitted){
+          _trkMap.fitBounds(L.latLngBounds([A, B, C]), { padding: [32, 32] });
+          _trkFitted = true;
+        }
+      }
+    } else if(el("trkMapBox") && !el("trkMapBox").dataset.fallback){
+      el("trkMapBox").dataset.fallback = "1";
+      el("trkMapBox").innerHTML = `<div style="padding:18px;font-size:12.5px;color:var(--fg-m)">🗺 A (${esc(tr.origin?.addr || "Ombor")}) → 🚕 → B (${esc(tr.dest?.addr || "Manzil")})<br>Masofa: <b>${tr.distance_km ?? "?"} km</b></div>`;
+    }
+
+    if(tr.status === "done" && _trkTimer){
+      clearInterval(_trkTimer);
+      _trkTimer = null;
+    }
+  }catch(e){
+    if(el("trkStatusTxt") && el("trkStatusTxt").textContent.includes("Yuklanmoqda")){
+      el("trkStatusTxt").textContent = "⚠️ " + (e.message || "Ma'lumot olinmadi");
+    }
+  }
+}
+
 /* ─── Sotuvchiga murojaat (Live Seller Inquiry) ─── */
 let _chatProductName = "";
 async function openSellerChat(productName = ""){
@@ -1687,6 +1895,7 @@ function init(){
   renderHome();
   updateFloatCart();
   loadDynamicPrices();
+  _prefillGeoIfGranted();
 
   document.querySelectorAll(".nb").forEach(n=>n.addEventListener("click",()=>go(n.dataset.tab)));
   el("themeBtn").addEventListener("click",toggleTheme);
@@ -1706,6 +1915,7 @@ function init(){
   el("ustaSendBtn").addEventListener("click",submitUsta);
 
   try{ tg.BackButton.onClick(()=>{
+    if(el("trackOv") && el("trackOv").classList.contains("on")){ closeTrackModal(); return; }
     if(el("revOv") && el("revOv").classList.contains("on")){ closeReview(); return; }
     if(el("chatOv") && el("chatOv").classList.contains("on")){ closeSellerChat(); return; }
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
@@ -1719,9 +1929,13 @@ function init(){
   try{ tg.onEvent("themeChanged",applyTheme); }catch(e){}
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>{ if(!theme) applyTheme(); });
 
-  const qRev = new URLSearchParams(location.search).get("review_oid");
+  const sp = new URLSearchParams(location.search);
+  const qRev = sp.get("review_oid");
+  const qTrk = sp.get("track_oid");
   const h=(location.hash||"").replace("#","");
-  if(qRev){ setTimeout(()=>openDeliveryReview(qRev), 80); }
+  if(qTrk){ setTimeout(()=>openLiveTrack(qTrk), 80); }
+  else if(h.startsWith("track=")){ setTimeout(()=>openLiveTrack(decodeURIComponent(h.slice(6))), 80); }
+  else if(qRev){ setTimeout(()=>openDeliveryReview(qRev), 80); }
   else if(h.startsWith("review=")){ setTimeout(()=>openDeliveryReview(decodeURIComponent(h.slice(7))), 80); }
   else if(["catalog","calc","cart","profile"].includes(h)) go(h);
   else if(h.startsWith("id=")){ const pid=h.slice(3); if(prod(pid)){ go("catalog"); setTimeout(()=>openSheet(pid),60); } }
