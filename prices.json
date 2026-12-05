@@ -11,10 +11,11 @@
     "stock_qty": 400
   },
   "PB_25": {
-    "price": null,
+    "price": 85000,
     "usd": null,
     "priceText": null,
-    "unit": "dona",
-    "stock_qty": null
+    "unit": "Qop",
+    "stock_qty": 500,
+    "stock": true
   }
 }
