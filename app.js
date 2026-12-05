@@ -71,7 +71,7 @@ const T = {
     coH:"Buyurtmani rasmiylashtirish", coName:"Ismingiz", coPhone:"Telefon raqamingiz",
     coAddr:"Yetkazib berish manzili", coComment:"Izoh (ixtiyoriy)", coSubmit:"Buyurtmani yuborish",
     coItems:"Buyurtma tarkibi", back:"Orqaga",
-    orderOk:"Buyurtmangiz qabul qilindi! ✓", orderOkS:"Operatorimiz tez orada siz bilan bog'lanadi.",
+    orderOk:"Buyurtmangiz tasdiqlandi! ✓", orderOkS:"Tez orada sizga operatorlarimiz bog'lanishadi.",
     orderChatH:"Buyurtmani Telegram'da tasdiqlang",
     orderChatS:"Pastdagi tugmani bosib tayyor buyurtma xabarini bot chatiga yuboring — darhol operatorlarga tushadi.",
     orderSendChat:"📩 Bot chatiga yuborish", orderCopy:"📋 Matnni nusxalash", copied:"✓ Nusxalandi",
@@ -120,7 +120,7 @@ const T = {
     coH:"Оформление заказа", coName:"Ваше имя", coPhone:"Номер телефона",
     coAddr:"Адрес доставки", coComment:"Комментарий (необязательно)", coSubmit:"Отправить заказ",
     coItems:"Состав заказа", back:"Назад",
-    orderOk:"Заказ принят! ✓", orderOkS:"Наш оператор скоро свяжется с вами.",
+    orderOk:"Ваш заказ подтверждён! ✓", orderOkS:"В ближайшее время с вами свяжутся наши операторы.",
     orderChatH:"Подтвердите заказ в чате бота",
     orderChatS:"Нажмите кнопку ниже, чтобы отправить готовый заказ в чат бота — он сразу поступит операторам.",
     orderSendChat:"📩 Отправить в чат бота", orderCopy:"📋 Скопировать текст", copied:"✓ Скопировано",
@@ -971,7 +971,7 @@ function buildOrderChatText(order){
   ].filter(v => v !== null).join("\n");
 }
 
-function submitOrder(){
+async function submitOrder(){
   const name=el("coName").value.trim(), phone=el("coPhone").value.trim();
   const addr=el("coAddr").value.trim(), comment=el("coComment").value.trim();
   if(!name){ toast(t("needName")); el("coName").focus(); hapticN("error"); return; }
@@ -996,9 +996,23 @@ function submitOrder(){
     total: totalStr, lang
   };
 
+  let sentDirect = false;
+  if(tg && tg.initData){
+    const subBtn = el("coSubmitBtn");
+    if(subBtn){ subBtn.disabled = true; }
+    try{
+      const apiRes = await callClientApi("/api/client/submit-order", order);
+      if(apiRes && apiRes.ok){
+        sentDirect = true;
+        if(apiRes.order_id) order.id = apiRes.order_id;
+      }
+    }catch(e){}
+    if(subBtn){ subBtn.disabled = false; }
+  }
+
   const payload = JSON.stringify({ type:"order", ...order });
   const byteLen = new TextEncoder().encode(payload).length;
-  const canSendData = Boolean(tg && tg.sendData && !tg.initData && byteLen <= 4000);
+  const canSendData = Boolean(!sentDirect && tg && tg.sendData && !tg.initData && byteLen <= 4000);
 
   let sentViaWebApp = false;
   if(canSendData){
@@ -1010,9 +1024,9 @@ function submitOrder(){
   cart={}; persistCart();
   hapticN("success");
 
-  if(sentViaWebApp){
+  if(sentDirect || sentViaWebApp){
     showOrderOk(order.id);
-    setTimeout(()=>{ try{ tg.close(); }catch(e){} }, 3500);
+    if(sentViaWebApp){ setTimeout(()=>{ try{ tg.close(); }catch(e){} }, 3500); }
   } else {
     lastOrderText = buildOrderChatText(order);
     showOrderChatFallback(order.id);
@@ -1121,6 +1135,7 @@ function openIg(){
   try{ if(tg && tg.openLink){ tg.openLink(url); return; } }catch(e){}
   window.open(url, "_blank");
 }
+function openZamer(){ openUsta(); }
 function openUsta(){
   const saved = store.get("profileInfo",{});
   el("ustaTitle").textContent = t("ustaTitle");
@@ -1137,13 +1152,29 @@ function openUsta(){
   syncBackButton();
 }
 function closeUsta(){ el("ustaOv").classList.remove("on"); syncBackButton(); }
-function submitUsta(){
+async function submitUsta(){
   const name = el("uName").value.trim(), phone = el("uPhone").value.trim(), addr = el("uAddr").value.trim();
   if(!name){ toast(t("needName")); el("uName").focus(); hapticN("error"); return; }
   if(!phone){ toast(t("needPhone")); el("uPhone").focus(); hapticN("error"); return; }
   const prev = store.get("profileInfo",{});
   store.set("profileInfo",{...prev, name, phone, addr});
-  const payload = JSON.stringify({ type:"delivery", name, phone, addr, date: new Date().toLocaleDateString("ru-RU") });
+  const dateStr = new Date().toLocaleDateString("ru-RU");
+  if(tg && tg.initData){
+    const btn = el("ustaSendBtn");
+    if(btn){ btn.disabled = true; }
+    try{
+      const apiRes = await callClientApi("/api/client/submit-delivery", { name, phone, addr, date: dateStr });
+      if(apiRes && apiRes.ok){
+        if(btn){ btn.disabled = false; }
+        toast(t("orderOk"));
+        closeUsta();
+        hapticN("success");
+        return;
+      }
+    }catch(e){}
+    if(btn){ btn.disabled = false; }
+  }
+  const payload = JSON.stringify({ type:"delivery", name, phone, addr, date: dateStr });
   const canSendData = Boolean(tg && tg.sendData && !tg.initData);
   if(canSendData){
     try{ tg.sendData(payload); toast(t("ustaOk")); closeUsta(); hapticN("success"); return; }catch(e){}
