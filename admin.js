@@ -1212,7 +1212,8 @@ function renderSystemTab() {
           <div style="font-weight:700;font-size:13px">👤 ${esc(sa.full_name)} · <span style="color:var(--gold)">@${esc(sa.username)}</span></div>
           <div style="font-size:11px;color:var(--fg-m)">Bo'lim: ${esc(sa.dept_name)} ${sa.tg_user_id ? "· TG ID: " + sa.tg_user_id : "· (TG ID yo'q)"}</div>
         </div>
-        <div style="display:flex;gap:4px">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0">
+          <button class="btn-sm btn-navy" title="Telegram ID ulash" onclick="openStaffTgModal(${sa.id})">🆔 TG</button>
           <button class="btn-sm ${sa.active ? "btn-ok" : "btn-err"}" onclick="toggleStaffAcc(${sa.id},${!sa.active})">${sa.active ? "Faol" : "Blok"}</button>
           <button class="btn-sm btn-gold" onclick="resetStaffAccPwd(${sa.id},'${esc(sa.username)}')">🔑</button>
           <button class="btn-sm btn-err" onclick="delStaffAcc(${sa.id})">🗑</button>
@@ -1382,10 +1383,39 @@ async function saveNewStaffAcc() {
   const username = el("saUser").value.trim(), password = el("saPass").value.trim();
   const tg_user_id = el("saTg").value.trim();
   if (!full_name || !username || !password) { toast("Ism, login va parolni kiriting"); return; }
+  if (tg_user_id && !/^\d+$/.test(tg_user_id)) { toast("Telegram ID faqat raqamlardan iborat bo'lsin"); return; }
   try {
     await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ full_name, dept_name, username, password, tg_user_id }) });
     closeModal(); toast("✅ Hodim akkaunti yaratildi!");
     if (curTab === "depts") await loadDepts(); else await loadStats();
+  } catch (e) { toast("❌ " + e.message); }
+}
+function openStaffTgModal(sid) {
+  const sa = (cache.staffAccounts || []).find(x => Number(x.id) === Number(sid));
+  if (!sa) return;
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:8px">🆔 Telegram ID ulash</h3>
+    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px"><b>${esc(sa.full_name)}</b> (@${esc(sa.username)}) — hodim botga <code>/myid</code> yozib o'z User ID raqamini oladi.</div>
+    <div class="field">
+      <label>Telegram User ID</label>
+      <input id="saEditTg" type="number" inputmode="numeric" value="${sa.tg_user_id ? esc(sa.tg_user_id) : ""}" placeholder="Masalan: 6065824256">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn" onclick="saveStaffTg(${sa.id},false)">Saqlash</button>
+      ${sa.tg_user_id ? `<button class="btn-sm btn-err" onclick="saveStaffTg(${sa.id},true)">Uzish</button>` : ""}
+      <button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button>
+    </div>
+  `);
+}
+async function saveStaffTg(sid, unlink = false) {
+  const raw = unlink ? "0" : (el("saEditTg")?.value || "").trim();
+  if (!unlink && !/^\d+$/.test(raw)) { toast("Telegram ID raqamini kiriting (faqat raqam)"); return; }
+  if (!unlink && Number(raw) <= 0) { toast("Telegram ID 0 dan katta bo'lishi kerak"); return; }
+  try {
+    await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ tg_user_id: unlink ? 0 : Number(raw) }) });
+    closeModal();
+    toast(unlink ? "🔓 Telegram ID uzildi" : "✅ Telegram ID ulandi!");
+    await loadDepts();
   } catch (e) { toast("❌ " + e.message); }
 }
 async function toggleStaffAcc(sid, active) {
