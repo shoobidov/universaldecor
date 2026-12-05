@@ -10,6 +10,13 @@
   "active_promos": [],
   "public_reviews": [
     {
+      "oid": "405941",
+      "name": "qweryui",
+      "rating": 5,
+      "feedback": "Tez yetkazildi",
+      "date": "2026-12-05"
+    },
+    {
       "oid": "Z315771",
       "name": ".",
       "rating": 5,
@@ -21,6 +28,13 @@
       "name": ".",
       "rating": 5,
       "feedback": "Tez yetkazildi",
+      "date": "2026-12-05"
+    },
+    {
+      "oid": "U322644",
+      "name": ".",
+      "rating": 5,
+      "feedback": "Xushmuomala xodim",
       "date": "2026-12-05"
     },
     {
