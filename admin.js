@@ -1418,15 +1418,25 @@ function renderSystemTab() {
         </div>
       </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha hodim akkauntlari ochilmagan</div>`;
 
+    const drvRows = (cache.drivers || []).map(d => `
+      <div class="row">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:13px">🚚 ${esc(d.name)} ${d.car ? "· " + esc(d.car) : ""}</div>
+          <div style="font-size:11px;color:var(--fg-m)">📞 ${esc(d.phone || "—")} ${d.tg_user_id ? "· TG ID: " + d.tg_user_id : "· (TG ID ulanmagan)"}</div>
+        </div>
+        <button class="btn-sm btn-err" onclick="delDriver(${d.id})">🗑</button>
+      </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha haydovchilar qo'shilmagan</div>`;
+
     body = `
       <div class="card">
         <b style="display:block;margin-bottom:4px">🛡 Rollar Matritsasi</b>
         <table class="rmat">
-          <tr><th>Imkoniyat</th><th>👑 Admin</th><th>👤 Hodim</th></tr>
-          <tr><td>Zakaz & Dostavka / Cheklar</td><td>✅</td><td>✅</td></tr>
-          <tr><td>Mijozga Reklama & Kalkulyator</td><td>✅</td><td>✅</td></tr>
-          <tr><td>Mahsulot narxi / Ombor / Excel</td><td>✅</td><td>❌ Taqiq</td></tr>
-          <tr><td>Tizim / Tozalash / Analitika</td><td>✅</td><td>❌ Taqiq</td></tr>
+          <tr><th>Imkoniyat</th><th>👑 Admin</th><th>👤 Hodim</th><th>🚚 Haydovchi</th></tr>
+          <tr><td>Zakaz & Dostavka / Cheklar</td><td>✅</td><td>✅</td><td>❌</td></tr>
+          <tr><td>Haydovchi Paneli (Xarita + Foto)</td><td>✅</td><td>—</td><td>✅ O'z reysi</td></tr>
+          <tr><td>Mijozga Reklama & Kalkulyator</td><td>✅</td><td>✅</td><td>❌</td></tr>
+          <tr><td>Mahsulot narxi / Ombor / Excel</td><td>✅</td><td>❌ Taqiq</td><td>❌</td></tr>
+          <tr><td>Tizim / Tozalash / Analitika</td><td>✅</td><td>❌ Taqiq</td><td>❌</td></tr>
         </table>
       </div>
       <div class="card">
@@ -1435,6 +1445,23 @@ function renderSystemTab() {
           <button class="btn-sm btn-gold" onclick="openNewStaffModal()">➕ Yangi hodim</button>
         </div>
         ${accRows}
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">🚚 Haydovchilar (${(cache.drivers || []).length})</b>
+        ${drvRows}
+        <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px">➕ Yangi haydovchi qo'shish (Yandex-uslubidagi panel uchun)</div>
+          <div class="field" style="margin-bottom:6px">
+            <select onchange="pickBotUserForStaff(this,'drvTg','drvName')">${_botUsersOptionsHtml(false)}</select>
+          </div>
+          <div class="grid2" style="margin-bottom:6px">
+            <input id="drvName" placeholder="Haydovchi ismi *">
+            <input id="drvPhone" placeholder="+998 90 ... *">
+            <input id="drvCar" placeholder="Mashina (Labo 01B123BB)">
+            <input id="drvTg" placeholder="Telegram ID yoki @username">
+          </div>
+          <button class="btn" onclick="addDriver()">➕ Haydovchi qo'shish</button>
+        </div>
       </div>`;
   } else if (sysSub === "promos") {
     const pRows = (cache.promos || []).map(p => {
@@ -1754,12 +1781,10 @@ async function saveTopics() {
 async function addDriver() {
   const name = el("drvName").value.trim(), phone = el("drvPhone").value.trim(), car = el("drvCar").value.trim(), tg_user_id = el("drvTg").value.trim();
   if (!name || !phone) { toast("Ism va telefon kiriting"); return; }
-  try { await api("/api/drivers", { method: "POST", body: JSON.stringify({ name, phone, car, tg_user_id }) }); toast("✅ Qo'shildi"); await loadDepts(); }
+  try { await api("/api/drivers", { method: "POST", body: JSON.stringify({ name, phone, car, tg_user_id }) }); toast("✅ Haydovchi qo'shildi"); await loadDepts(); }
   catch (e) { toast("❌ " + e.message); }
 }
-async function delDriver(id) { try { await api(`/api/drivers/${id}`, { method: "DELETE" }); toast("✖️ O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
-async function addDept() { const name = el("newDeptName").value.trim(); if (!name) return; try { await api("/api/departments", { method: "POST", body: JSON.stringify({ name }) }); toast("✅ Bo'lim yaratildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
-async function delDept(id) { try { await api(`/api/departments/${id}`, { method: "DELETE" }); toast("🗑 O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
+async function delDriver(id) { if (!confirm("Haydovchi o'chirilsinmi?")) return; try { await api(`/api/drivers/${id}`, { method: "DELETE" }); toast("✖️ O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function addStaff(deptId) { const v = el("st_" + deptId).value.trim(); if (!v) return; const body = v.startsWith("@") || isNaN(Number(v)) ? { username: v } : { user_id: v }; try { await api(`/api/departments/${deptId}/staff`, { method: "POST", body: JSON.stringify(body) }); toast("✅ Biriktirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function delStaff(id) { try { await api(`/api/staff/${id}`, { method: "DELETE" }); toast("✖️ Olib tashlandi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function changePwd(closeOnOk = false) {
