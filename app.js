@@ -1876,6 +1876,19 @@ function applyTheme(){
   if(ti) ti.innerHTML = dark ? ICO.sun : ICO.moon;
   try{ tg.setHeaderColor(dark?"#090807":"#F7F4EF"); tg.setBackgroundColor(dark?"#090807":"#F7F4EF"); }catch(e){}
 }
+function toggleFullscreen(){
+  try{
+    if(tg && typeof tg.requestFullscreen === "function"){
+      if(tg.isFullscreen && typeof tg.exitFullscreen === "function") tg.exitFullscreen();
+      else tg.requestFullscreen();
+      haptic("light"); return;
+    }
+    if(tg && typeof tg.expand === "function"){ tg.expand(); haptic("light"); }
+    const de = document.documentElement;
+    if(!document.fullscreenElement && de.requestFullscreen) de.requestFullscreen().catch(()=>{});
+    else if(document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(()=>{});
+  }catch(_){}
+}
 function toggleTheme(){ const cur=document.documentElement.classList.contains("dark"); theme=cur?"light":"dark"; store.set("theme",theme); applyTheme(); haptic("light"); }
 function toggleLang(){
   lang = lang==="uz" ? "ru" : "uz";
