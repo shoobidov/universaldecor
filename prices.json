@@ -1,5 +1,13 @@
 {
   "UD50_50": {
     "stock": true
+  },
+  "PB_ready": {
+    "price": 105,
+    "usd": null,
+    "priceText": null,
+    "unit": "Qob",
+    "stock": true,
+    "stock_qty": 400
   }
 }
