@@ -57,7 +57,8 @@ function syncAdminBackBtn() {
   try {
     if (!tg || !tg.BackButton) return;
     const modOpen = el("modOv") && el("modOv").classList.contains("on");
-    if (modOpen || curTab !== "stats") tg.BackButton.show();
+    const homeTab = isOwner() ? "stats" : "orders";
+    if (modOpen || curTab !== homeTab) tg.BackButton.show();
     else tg.BackButton.hide();
   } catch (e) {}
 }
@@ -255,7 +256,7 @@ function renderRoleNav() {
   }
   const tabs = isOwner()
     ? [["stats", "📊", "Nazorat"], ["chats", "💬", "Chatlar"], ["products", "📦", "Katalog"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["depts", "⚙️", "Tizim"]]
-    : [["stats", "📊", "KPI"], ["chats", "💬", "Chat"], ["products", "📣", "Reklama"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["calc", "🧮", "Hisob"]];
+    : [["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["chats", "💬", "Chat"], ["products", "📣", "Reklama"], ["calc", "🧮", "Hisob"]];
   nav.innerHTML = tabs.map(([t, ic, lbl]) => `
     <button class="nb${curTab === t ? " on" : ""}" data-t="${t}" onclick="goTab('${t}')">
       <i>${ic}</i><span>${lbl}</span>
@@ -275,7 +276,7 @@ function enterPanel() {
     ? `🚚 Haydovchi · ${uName}${adminInfo.car ? " (" + adminInfo.car + ")" : ""}`
     : (isOwner() ? `👑 Bosh Admin · ${uName}` : `👤 Hodim · ${uName}`);
   if (isDriver()) curTab = "driver";
-  else if (!isOwner() && curTab === "depts") curTab = "stats";
+  else if (!isOwner() && (curTab === "depts" || curTab === "stats")) curTab = "orders";
   if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 10000);
   goTab(curTab);
 }
@@ -307,13 +308,13 @@ async function silentAutoRefresh() {
 
 async function goTab(tab) {
   if (isDriver()) tab = "driver";
-  else if (!isOwner() && tab === "depts") tab = "stats";
+  else if (!isOwner() && (tab === "depts" || tab === "stats")) tab = "orders";
   if (tab !== "chats") activeChatUid = 0;
   curTab = tab;
   syncAdminBackBtn();
   el("hdrTitle").textContent = isDriver()
     ? "Haydovchi Paneli"
-    : (isOwner() ? (TAB_TITLES[tab] || "Admin") : ({ stats: "Mening KPI", chats: "Mijoz Chatlari", products: "Katalog & Reklama", orders: "Zakazlar", payments: "Cheklar", calc: "Kalkulyator" }[tab] || "Hodim"));
+    : (isOwner() ? (TAB_TITLES[tab] || "Admin") : ({ chats: "Mijoz Chatlari", products: "Katalog & Reklama", orders: "Zakazlar", payments: "Cheklar", calc: "Kalkulyator" }[tab] || "Hodim"));
   document.querySelectorAll(".nb").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   el("app").innerHTML = `<div class="wrap"><div class="card" style="text-align:center;color:var(--fg-m);padding:28px">Yuklanmoqda...</div></div>`;
   try {
@@ -411,55 +412,16 @@ async function loadStats() {
   updateNavBadges(s);
 
   if (!isOwner()) {
-    renderStaffDashboard();
+    goTab("orders");
     return;
   }
+  if (statsSub === "kpi") statsSub = "sales";
 
   const segHtml = `
     <div class="seg">
       <button class="${statsSub === "sales" ? "on" : ""}" onclick="statsSub='sales';loadStats()">📈 Sotuv</button>
-      <button class="${statsSub === "kpi" ? "on" : ""}" onclick="statsSub='kpi';loadStats()">👥 Hodimlar KPI</button>
       <button class="${statsSub === "reviews" ? "on" : ""}" onclick="statsSub='reviews';loadStats()">⭐ Sharh & Yangilik</button>
     </div>`;
-
-  if (statsSub === "kpi") {
-    const periodBtns = [["today", "Bugun"], ["week", "7 kun"], ["month", "30 kun"], ["year", "1 Yil"]].map(([k, l]) =>
-      `<button class="chip${statPeriod === k ? " on" : ""}" onclick="setStatPeriod('${k}')">${l}</button>`
-    ).join("");
-    const rows = (cache.staffKpi || []).map((k, idx) => `
-      <div class="card staff-click" onclick="openStaffProfileModal('${esc(k.username)}')">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <div>
-            <b>${idx === 0 ? "🏆 " : "👤 "}${esc(k.full_name)}</b>
-            <div style="font-size:11px;color:var(--fg-m)">@${esc(k.username)} · ${esc(k.dept_name)}</div>
-          </div>
-          <span class="badge ${k.active ? "b-ok" : "b-err"}">${k.active ? "Faol hodim" : "Bloklangan"}</span>
-        </div>
-        <div class="grid2" style="margin-bottom:6px">
-          <div style="background:var(--surf2);padding:8px 10px;border-radius:10px;font-size:11.5px">
-            <div style="color:var(--fg-m)">Bugun (1 kunda)</div>
-            <b>${k.orders_today} zakaz · ${k.pays_today} chek</b>
-            <div style="color:var(--gold);font-weight:700">${fmtSum(k.uzs_today)}${k.usd_today ? " + " + k.usd_today + " $" : ""}</div>
-          </div>
-          <div style="background:var(--surf2);padding:8px 10px;border-radius:10px;font-size:11.5px">
-            <div style="color:var(--fg-m)">Tanlangan davr</div>
-            <b>${k.orders_period} zakaz (${k.done_period} yetkazildi)</b>
-            <div style="color:var(--ok);font-weight:700">${fmtSum(k.equiv_period)}${k.avg_rating ? " · ⭐" + k.avg_rating : ""}</div>
-          </div>
-        </div>
-        <div style="font-size:11px;color:var(--gold);font-weight:700;text-align:right">⭐ Reyting va 💬 chatlarni ko'rish →</div>
-      </div>`).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Hozircha hodimlar qo'shilmagan</div>`;
-    el("app").innerHTML = `
-      <div class="wrap">
-        ${segHtml}
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-          <div class="chips" style="margin-bottom:0">${periodBtns}</div>
-          <button class="btn-sm btn-gold" style="white-space:nowrap" onclick="openNewStaffModal()">➕ Hodim ochish</button>
-        </div>
-        ${rows}
-      </div>`;
-    return;
-  }
 
   if (statsSub === "reviews") {
     const revOrders = (cache.orders || []).filter(o => Number(o.client_confirmed) === 1);
@@ -748,8 +710,9 @@ function renderProducts() {
     const fb = p.img && p.img.startsWith("img/custom_") ? ` onerror="this.onerror=null;this.src='${API_BASE}/api/uploads/${esc(p.img.slice(4))}'"` : "";
     const thumbHtml = p.img ? `<img class="thumb" src="${esc(p.img)}"${fb} alt="">` : `<div class="thumb">🏛</div>`;
     const actsHtml = own
-      ? `<button class="btn-sm btn-gold" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
-         <button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>`
+      ? `<button class="btn-sm btn-gold" title="Tahrirlash" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
+         <button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>
+         <button class="btn-sm btn-err" title="O'chirish" onclick="deleteProduct('${esc(p.id)}','${esc(p.name)}')">🗑</button>`
       : `<button class="btn-sm btn-gold" onclick="openStaffPromoModal('${esc(p.id)}')">📣 Reklama</button>`;
     return `
       <div class="row">
@@ -1010,9 +973,16 @@ async function saveEditProduct(pid) {
   } catch (e) { toast("❌ " + e.message); if (el("epSaveBtn")) el("epSaveBtn").disabled = false; }
 }
 
-async function deleteProduct(pid) {
-  try { await api(`/api/products/${encodeURIComponent(pid)}`, { method: "DELETE" }); closeModal(); toast("🗑 O'chirildi"); await loadProducts(); }
-  catch (e) { toast("❌ " + e.message); }
+async function deleteProduct(pid, pName = "") {
+  const label = pName ? `"${pName}"` : pid;
+  if (!confirm(`${label} mahsulotini butunlay o'chirasizmi?`)) return;
+  try {
+    const res = await api(`/api/products/${encodeURIComponent(pid)}`, { method: "DELETE" });
+    cache.products = (cache.products || []).filter(x => x.id !== pid);
+    closeModal();
+    toast(res.sync_ok ? "🗑 Mahsulot o'chirildi (Do'konda ~30s da yangilanadi)" : "🗑 Mahsulot serverdan o'chirildi");
+    await loadProducts();
+  } catch (e) { toast("❌ " + e.message); }
 }
 async function toggleStock(pid, stock) {
   try { await api(`/api/products/${encodeURIComponent(pid)}/stock`, { method: "POST", body: JSON.stringify({ stock }) }); toast(stock ? "🟢 Bor" : "🔴 Tugagan"); await loadProducts(); }
@@ -1082,7 +1052,10 @@ function renderOrders() {
         <div style="display:flex;gap:5px;flex-wrap:wrap">${actionsHtml}</div>
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Buyurtmalar yo'q</div>`;
-  el("app").innerHTML = `<div class="wrap"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px"><div class="chips" style="flex:1">${chips}</div>${isOwner() ? `<button class="btn-sm btn-err" style="white-space:nowrap;flex-shrink:0" onclick="openCleanupModal('orders')">🧹 Tozalash</button>` : ""}</div>${rows}</div>`;
+  const staffBar = !isOwner()
+    ? `${localStorage.getItem("ud_owner_backup") ? `<div class="card" style="background:rgba(198,163,106,.18);border-color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px"><span style="font-size:12px"><b>👁 Hodim rejimida ko'ryapsiz</b></span><button class="btn-sm btn-navy" onclick="exitImpersonate()">👑 Adminga qaytish</button></div>` : `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn-sm btn-navy" onclick="openSelfPwdModal()">🔑 Parolni o'zgartirish</button></div>`}`
+    : "";
+  el("app").innerHTML = `<div class="wrap">${staffBar}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px"><div class="chips" style="flex:1">${chips}</div>${isOwner() ? `<button class="btn-sm btn-err" style="white-space:nowrap;flex-shrink:0" onclick="openCleanupModal('orders')">🧹 Tozalash</button>` : ""}</div>${rows}</div>`;
 }
 
 function openMsgModal(oid) {
@@ -1106,9 +1079,7 @@ async function saveYandexModal(oid) {
 }
 
 function dispatchPrivate(oid) {
-  const drvs = cache.drivers || [];
-  const savedBtns = drvs.map(d => `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:6px;text-align:left" onclick="pickSavedDriver('${esc(oid)}',${d.id})">🚚 ${esc(d.name)} · ${esc(d.phone)} ${d.car ? "(" + esc(d.car) + ")" : ""}</button>`).join("");
-  openModal(`<h3 style="font-size:16px;margin-bottom:10px">🚚 Xususiy yetkazish (№${esc(oid)})</h3>${savedBtns ? `<div style="margin-bottom:10px">${savedBtns}</div><div style="font-size:11px;color:var(--fg-m);margin-bottom:6px">Yoki qo'lda kiriting:</div>` : ""}<div class="field"><label>Haydovchi ismi *</label><input id="mDName" placeholder="Ali"></div><div class="field"><label>Telefon *</label><input id="mDPhone" placeholder="+998901234567"></div><div class="field"><label>Mashina markasi / raqami</label><input id="mDCar" placeholder="Labo 01B123BB"></div><div style="display:flex;gap:8px"><button class="btn" onclick="savePrivateModal('${esc(oid)}')">Yuborish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
+  openModal(`<h3 style="font-size:16px;margin-bottom:10px">🚚 Kuryer / Yetkazish (№${esc(oid)})</h3><div class="field"><label>Haydovchi / Kuryer ismi *</label><input id="mDName" placeholder="Ali"></div><div class="field"><label>Telefon (+998 ...) *</label><input id="mDPhone" type="tel" value="+998 " placeholder="+998 90 123 45 67"></div><div class="field"><label>Mashina markasi / raqami</label><input id="mDCar" placeholder="Labo 01B123BB"></div><div style="display:flex;gap:8px"><button class="btn" onclick="savePrivateModal('${esc(oid)}')">Yuborish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
 }
 async function pickSavedDriver(oid, driver_id) {
   try { await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "private", driver_id }) }); closeModal(); toast("🚚 Yo'lga chiqdi!"); await loadOrders(); }
@@ -1446,53 +1417,24 @@ function renderSystemTab() {
         </div>
       </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha hodim akkauntlari ochilmagan</div>`;
 
-    const drvHtml = cache.drivers.map(d => `
-      <div class="row">
-        <div style="font-size:12px"><b>🚚 ${esc(d.name)}</b> · ${esc(d.phone)} ${d.car ? "· " + esc(d.car) : ""} ${d.tg_user_id ? "· ID:" + d.tg_user_id : ""}</div>
-        <button class="btn-sm btn-err" onclick="delDriver(${d.id})">✖️</button>
-      </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Hali haydovchi qo'shilmagan</div>`;
-
-    const depts = cache.departments.map(d => `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b>🏢 Guruh bo'limi: ${esc(d.name)} (${d.members.length})</b>
-          <button class="btn-sm btn-err" onclick="delDept(${d.id})">🗑</button>
-        </div>
-        ${d.members.map(m => `<div class="row"><span style="font-size:13px">${esc(m.username || m.full_name || m.user_id)}</span><button class="btn-sm btn-err" onclick="delStaff(${m.id})">✖️</button></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Xodim biriktirilmagan</div>`}
-        <div style="display:flex;gap:6px;margin-top:8px"><input id="st_${d.id}" placeholder="@username yoki ID"><button class="btn-sm btn-navy" onclick="addStaff(${d.id})">➕ Biriktirish</button></div>
-      </div>`).join("");
-
     body = `
       <div class="card">
-        <b style="display:block;margin-bottom:4px">🛡 Rollar Matritsasi (Role Matrix)</b>
+        <b style="display:block;margin-bottom:4px">🛡 Rollar Matritsasi</b>
         <table class="rmat">
-          <tr><th>Imkoniyat</th><th>👑 Admin</th><th>👤 Hodim</th><th>🚛 Haydovchi</th></tr>
-          <tr><td>Zakaz & Dostavka / Cheklar</td><td>✅</td><td>✅</td><td>🔒 Faqat yakunlash</td></tr>
-          <tr><td>Mijozga Reklama & Kalkulyator</td><td>✅</td><td>✅</td><td>❌</td></tr>
-          <tr><td>Mahsulot narxi / Ombor / Excel</td><td>✅</td><td>❌ Taqiq</td><td>❌</td></tr>
-          <tr><td>Jamoa KPI / Sharh chop / Tizim</td><td>✅</td><td>🔒 O'z KPI</td><td>❌</td></tr>
+          <tr><th>Imkoniyat</th><th>👑 Admin</th><th>👤 Hodim</th></tr>
+          <tr><td>Zakaz & Dostavka / Cheklar</td><td>✅</td><td>✅</td></tr>
+          <tr><td>Mijozga Reklama & Kalkulyator</td><td>✅</td><td>✅</td></tr>
+          <tr><td>Mahsulot narxi / Ombor / Excel</td><td>✅</td><td>❌ Taqiq</td></tr>
+          <tr><td>Tizim / Tozalash / Analitika</td><td>✅</td><td>❌ Taqiq</td></tr>
         </table>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b>👤 Hodim Akkauntlari (${(cache.staffAccounts || []).length})</b>
+          <b>👤 Hodimlar (${(cache.staffAccounts || []).length})</b>
           <button class="btn-sm btn-gold" onclick="openNewStaffModal()">➕ Yangi hodim</button>
         </div>
         ${accRows}
-      </div>
-      <div class="card">
-        <b style="display:block;margin-bottom:8px">🚛 Haydovchilar (Xususiy)</b>
-        ${drvHtml}
-        <div class="grid2" style="margin-top:10px;margin-bottom:8px">
-          <input id="drvName" placeholder="Haydovchi ismi"><input id="drvPhone" placeholder="Telefon (+998...)">
-          <input id="drvCar" placeholder="Mashina va raqami"><input id="drvTg" placeholder="Telegram ID (ixtiyoriy)">
-        </div>
-        <button class="btn" onclick="addDriver()">➕ Haydovchi qo'shish</button>
-      </div>
-      <div class="card">
-        <b style="display:block;margin-bottom:8px">➕ Guruh bo'limi yaratish</b>
-        <div style="display:flex;gap:8px"><input id="newDeptName" placeholder="Masalan: Sotuvchilar"><button class="btn-sm btn-gold" onclick="addDept()">Yaratish</button></div>
-      </div>${depts}`;
+      </div>`;
   } else if (sysSub === "promos") {
     const pRows = (cache.promos || []).map(p => {
       const badge = p.active ? `<span class="badge b-ok">Faol</span>` : `<span class="badge b-err">Tugagan</span>`;
@@ -2257,7 +2199,7 @@ async function impersonateStaff(sid) {
     localStorage.setItem("ud_owner_backup", JSON.stringify({ token, adminInfo }));
     token = res.token;
     adminInfo = res.admin;
-    curTab = "stats";
+    curTab = "orders";
     localStorage.setItem("ud_admin_token", token);
     localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
     toast(`👁 ${adminInfo.full_name} paneliga o'tildi`);

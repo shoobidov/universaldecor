@@ -2,13 +2,74 @@
 "use strict";
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
-const IMG_V = "?v=17";
+const IMG_V = "?v=29";
 let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
 let USD_RATE = 0;
 let ACTIVE_PROMOS = [];
 let appliedPromo = null;
+
+const UZ_REGIONS = {
+  "Toshkent shahri": ["Chilonzor tumani", "Yunusobod tumani", "Mirzo Ulug'bek tumani", "Yakkasaroy tumani", "Shayxontohur tumani", "Olmazor tumani", "Sergeli tumani", "Uchtepa tumani", "Mirobod tumani", "Yashnobod tumani", "Bektemir tumani", "Yangihayot tumani"],
+  "Toshkent viloyati": ["Qibray tumani", "Zangiota tumani", "Toshkent tumani", "Chirchiq shahri", "Olmaliq shahri", "Angren shahri", "Yangiyo'l shahri", "Nurafshon shahri", "Bo'stonliq tumani", "Parkent tumani", "Yuqori Chirchiq", "Boshqa tuman"],
+  "Samarqand viloyati": ["Samarqand shahri", "Urgut tumani", "Kattaqo'rg'on", "Pastdarg'om", "Jomboy", "Bulung'ur", "Oqdaryo", "Boshqa tuman"],
+  "Farg'ona viloyati": ["Farg'ona shahri", "Marg'ilon shahri", "Qo'qon shahri", "Quva", "Rishton", "Oltiariq", "Beshariq", "Boshqa tuman"],
+  "Andijon viloyati": ["Andijon shahri", "Asaka tumani", "Shahrixon", "Xonobod", "Xo'jaobod", "Buloqboshi", "Boshqa tuman"],
+  "Namangan viloyati": ["Namangan shahri", "Chust tumani", "Chortoq", "Pop", "Kosonsoy", "Uychi", "Boshqa tuman"],
+  "Buxoro viloyati": ["Buxoro shahri", "Kogon", "G'ijduvon", "Vobkent", "Romitan", "Qorako'l", "Boshqa tuman"],
+  "Xorazm viloyati": ["Urganch shahri", "Xiva shahri", "Xonqa", "Hazorasp", "Shovot", "Gurlan", "Boshqa tuman"],
+  "Qashqadaryo viloyati": ["Qarshi shahri", "Shahrisabz", "Kitob", "G'uzor", "Koson", "Chiroqchi", "Boshqa tuman"],
+  "Surxondaryo viloyati": ["Termiz shahri", "Denov", "Sherobod", "Boysun", "Jarqo'rg'on", "Qumqo'rg'on", "Boshqa tuman"],
+  "Jizzax viloyati": ["Jizzax shahri", "Zomin", "G'allaorol", "Do'stlik", "Paxtakor", "Boshqa tuman"],
+  "Sirdaryo viloyati": ["Guliston shahri", "Yangiyer", "Shirin", "Sirdaryo tumani", "Mirzaobod", "Boshqa tuman"],
+  "Navoiy viloyati": ["Navoiy shahri", "Zarafshon", "Karmana", "Qiziltepa", "Nurota", "Boshqa tuman"],
+  "Qoraqalpog'iston": ["Nukus shahri", "Xo'jayli", "To'rtko'l", "Beruniy", "Qo'ng'irot", "Boshqa tuman"]
+};
+
+function formatUzPhone(raw){
+  let d = String(raw || "").replace(/\D/g, "");
+  if(d.startsWith("00998")) d = d.slice(2);
+  if(d.startsWith("998")) d = d.slice(3);
+  d = d.slice(0, 9);
+  let out = "+998";
+  if(d.length > 0) out += " " + d.slice(0, 2);
+  if(d.length > 2) out += " " + d.slice(2, 5);
+  if(d.length > 5) out += " " + d.slice(5, 7);
+  if(d.length > 7) out += " " + d.slice(7, 9);
+  return d.length ? out : "+998 ";
+}
+function isValidUzPhone(raw){
+  let d = String(raw || "").replace(/\D/g, "");
+  if(d.startsWith("00998")) d = d.slice(2);
+  if(d.length === 9) d = "998" + d;
+  return d.length === 12 && d.startsWith("998");
+}
+function bindUzPhoneInput(inp){
+  if(!inp || inp._uzBound) return;
+  inp._uzBound = true;
+  if(!inp.value || !inp.value.trim().startsWith("+998")) inp.value = formatUzPhone(inp.value);
+  inp.addEventListener("focus", () => {
+    if(!inp.value.trim()) inp.value = "+998 ";
+  });
+  inp.addEventListener("input", () => {
+    inp.value = formatUzPhone(inp.value);
+  });
+}
+function populateRegionSelects(regId, distId, curReg = "", curDist = ""){
+  const rEl = el(regId), dEl = el(distId);
+  if(!rEl || !dEl) return;
+  const regs = Object.keys(UZ_REGIONS);
+  const selReg = regs.includes(curReg) ? curReg : regs[0];
+  rEl.innerHTML = regs.map(r => `<option value="${esc(r)}"${r === selReg ? " selected" : ""}>${esc(r)}</option>`).join("");
+  const fillDists = (reg, targetDist = "") => {
+    const dists = UZ_REGIONS[reg] || [];
+    const selD = dists.includes(targetDist) ? targetDist : (dists[0] || "");
+    dEl.innerHTML = dists.map(d => `<option value="${esc(d)}"${d === selD ? " selected" : ""}>${esc(d)}</option>`).join("");
+  };
+  fillDists(selReg, curDist);
+  rEl.onchange = () => fillDists(rEl.value, "");
+}
 
 /* ---------- state ---------- */
 const store = {
@@ -37,8 +98,11 @@ const ICO = {
 const T = {
   uz:{
     navHome:"Asosiy", navCatalog:"Katalog", navCalc:"Kalkulyator", navCart:"Savat", navProfile:"Profil",
-    mUsta:"Yetkazib berish", mPay:"Chek yuklash", mChannel:"Telegram kanal", mIg:"Instagram",
+    mUsta:"Yetkazib berish", mPay:"Chek yuklash", mSeller:"Sotuvchiga murojaat", mChannel:"Telegram kanal", mIg:"Instagram",
     mShare:"Do'konni ulashish", mCall:"Qo'ng'iroq qilish", mMap:"Manzil (xarita)", mAbout:"Biz haqimizda",
+    sellerAsk:"Sotuvchidan so'rash", sellerCardSub:"Savolingizni yozing — sotuvchi javob beradi",
+    needPhone:"⚠️ Raqam +998 bilan boshlanib, 9 ta raqamdan iborat bo'lsin",
+    zamerBtn:"🚚 Yetkazib berishni rasmiylashtirish",
     ustaTitle:"Yetkazib berish", ustaSub:"Yandex yoki xususiy transport orqali manzilingizga yetkazib beramiz.",
     ustaBtn:"🚚 Yetkazib berish", ustaCardSub:"Telefon va manzil qoldiring — tezda yetkazamiz",
     ustaOk:"✅ Yetkazib berish so'rovingiz yuborildi!",
@@ -75,7 +139,7 @@ const T = {
     orderChatH:"Buyurtmani Telegram'da tasdiqlang",
     orderChatS:"Pastdagi tugmani bosib tayyor buyurtma xabarini bot chatiga yuboring — darhol operatorlarga tushadi.",
     orderSendChat:"📩 Bot chatiga yuborish", orderCopy:"📋 Matnni nusxalash", copied:"✓ Nusxalandi",
-    needName:"⚠️ Ismingizni kiriting", needPhone:"⚠️ Telefon raqamingizni kiriting",
+    needName:"⚠️ Ismingizni kiriting",
     added:"✓ Savatga qo'shildi", favOn:"❤️ Sevimlilarga qo'shildi", favOff:"Sevimlilardan olindi",
     favEmpty:"Sevimlilar bo'sh", favEmptyS:"Yoqqan mahsulotlarni ❤️ bilan belgilang",
     ordEmpty:"Buyurtmalar yo'q", ordEmptyS:"Birinchi buyurtmangizni bering",
@@ -86,8 +150,10 @@ const T = {
   },
   ru:{
     navHome:"Главная", navCatalog:"Каталог", navCalc:"Калькулятор", navCart:"Корзина", navProfile:"Профиль",
-    mUsta:"Доставка", mPay:"Загрузить чек", mChannel:"Telegram канал", mIg:"Instagram",
+    mUsta:"Доставка", mPay:"Загрузить чек", mSeller:"Связаться с продавцом", mChannel:"Telegram канал", mIg:"Instagram",
     mShare:"Поделиться магазином", mCall:"Позвонить", mMap:"Адрес (карта)", mAbout:"О нас",
+    sellerAsk:"Спросить продавца", sellerCardSub:"Напишите вопрос — продавец ответит",
+    zamerBtn:"🚚 Оформить доставку",
     ustaTitle:"Заказать доставку", ustaSub:"Доставим через Яндекс или собственный транспорт.",
     ustaBtn:"🚚 Заказать доставку", ustaCardSub:"Оставьте телефон и адрес — мы доставим заказ",
     ustaOk:"✅ Заявка на доставку отправлена!",
@@ -124,7 +190,7 @@ const T = {
     orderChatH:"Подтвердите заказ в чате бота",
     orderChatS:"Нажмите кнопку ниже, чтобы отправить готовый заказ в чат бота — он сразу поступит операторам.",
     orderSendChat:"📩 Отправить в чат бота", orderCopy:"📋 Скопировать текст", copied:"✓ Скопировано",
-    needName:"⚠️ Введите имя", needPhone:"⚠️ Введите номер телефона",
+    needName:"⚠️ Введите имя", needPhone:"⚠️ Номер должен начинаться с +998 (9 цифр)",
     added:"✓ Добавлено в корзину", favOn:"❤️ Добавлено в избранное", favOff:"Убрано из избранного",
     favEmpty:"Избранное пусто", favEmptyS:"Отмечайте товары через ❤️",
     ordEmpty:"Заказов нет", ordEmptyS:"Сделайте первый заказ",
@@ -181,7 +247,8 @@ function syncBackButton(){
     if(!tg || !tg.BackButton) return;
     const sheetOpen = el("sheet").classList.contains("on");
     const activePage = document.querySelector(".page.active")?.id;
-    if(sheetOpen || profileSub || activePage !== "p-home") tg.BackButton.show();
+    const modalOpen = el("chatOv")?.classList.contains("on") || el("ustaOv")?.classList.contains("on") || el("callOv")?.classList.contains("on") || el("revOv")?.classList.contains("on") || el("zoomOv")?.classList.contains("on");
+    if(sheetOpen || modalOpen || profileSub || activePage !== "p-home") tg.BackButton.show();
     else tg.BackButton.hide();
   }catch(e){}
 }
@@ -220,9 +287,9 @@ function enableHScroll(node){
   node.addEventListener("click", e => { if(dragged){ e.stopPropagation(); e.preventDefault(); dragged=false; } }, true);
 }
 
-const PH = `<div class="pc-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2.2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2.2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#C6A36A" stroke-width="1.8"/></svg></div>`;
-const PHbig = `<div class="sheet-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2.2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2.2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#C6A36A" stroke-width="1.8"/></svg></div>`;
-const PHci = `<div class="ci-ph"><svg viewBox="0 0 60 60" fill="none"><rect x="10" y="16" width="40" height="9" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="10" y="29" width="40" height="9" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="10" y="42" width="26" height="6" rx="2" stroke="#C6A36A" stroke-width="1.6"/></svg></div>`;
+const PH = `<div class="pc-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#DF713E" stroke-width="1.8"/></svg></div>`;
+const PHbig = `<div class="sheet-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#DF713E" stroke-width="1.8"/></svg></div>`;
+const PHci = `<div class="ci-ph"><svg viewBox="0 0 60 60" fill="none"><rect x="10" y="16" width="40" height="9" rx="2" stroke="#DF713E" stroke-width="1.8"/><rect x="10" y="29" width="40" height="9" rx="2" stroke="#DF713E" stroke-width="1.8"/><rect x="10" y="42" width="26" height="6" rx="2" stroke="#DF713E" stroke-width="1.6"/></svg></div>`;
 
 function priceHtml(p){
   if(typeof p.price === "number") return `<span class="v">${fmtSum(p.price)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}`;
@@ -268,40 +335,56 @@ const HERO_SLIDES = ["img/panel_Klassika.jpg","img/panel_Kamen.jpg","img/panel_O
 let heroIdx = 0, heroTimer = null;
 
 function renderHome(){
-  const panels = PRODUCTS.filter(p=>p.cat==="panel"&&p.img).slice(0,6);
+  const featured = PRODUCTS.filter(p => p.img && !isProdOos(p)).slice(0, 10);
+  const panels = PRODUCTS.filter(p => p.cat === "panel" && p.img).slice(0, 6);
+  const heroTitleTop = lang === "ru" ? "Искусство" : "Nafis interyer";
+  const heroTitleItalic = lang === "ru" ? "интерьера" : "kolleksiyasi";
+  const featTitle = lang === "ru" ? "НОВИНКИ КОЛЛЕКЦИИ" : "YANGI TO'PLAM";
+  const featSub = lang === "ru" ? "Отборные декоративные материалы для вашего дома" : "Uyingiz va loyihalaringiz uchun sara dekor materiallar";
   el("p-home").innerHTML = `
-    <div class="hero">
-      <div class="hero-track" id="heroTrack">
-        ${HERO_SLIDES.map(s=>`<div class="hero-slide"><img src="${imgUrl(s)}" alt=""><div class="hero-ov"></div></div>`).join("")}
+    <div class="hero-luxe">
+      <div class="hero-top">
+        <div class="hero-copy">
+          <div class="hero-h">${esc(heroTitleTop)}<em>${esc(heroTitleItalic)}</em></div>
+          <div class="hero-sub">${esc(t("heroSub"))}</div>
+        </div>
+        <div class="hero-showcase" onclick="go('catalog')">
+          <div class="hero-track" id="heroTrack">
+            ${HERO_SLIDES.map(s => `<div class="hero-slide"><img src="${imgUrl(s)}" alt=""></div>`).join("")}
+          </div>
+          <div class="hero-dots" id="heroDots">${HERO_SLIDES.map((_,i) => `<div class="hdot${i===0?" on":""}"></div>`).join("")}</div>
+        </div>
       </div>
-      <div class="hero-c">
-        <div class="hero-eye">${t("heroEye")}</div>
-        <div class="hero-h serif">${esc(t("heroH")).replace(/\n/g,"<br>")}</div>
-        <div class="hero-sub">${t("heroSub")}</div>
-        <button class="hero-btn" onclick="go('catalog')">${t("heroBtn")}
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="#16233D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+      <div class="hero-pills">
+        <button class="hpill" type="button" onclick="go('catalog')"><b>${PRODUCTS.length}</b> ${lang==="ru"?"товаров":"mahsulot"}</button>
+        <button class="hpill" type="button" onclick="openSellerChat('')">${lang==="ru"?"Консультация":"💬 Sotuvchi"}</button>
+        <button class="hpill" type="button" onclick="openUsta()"><b>Tez</b> ${lang==="ru"?"доставка":"yetkazish"}</button>
       </div>
-      <div class="hero-dots" id="heroDots">${HERO_SLIDES.map((_,i)=>`<div class="hdot${i===0?" on":""}"></div>`).join("")}</div>
+      <div class="home-search" onclick="go('catalog');setTimeout(()=>el('searchIn')?.focus(),90)">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input readonly placeholder="${esc(t("search"))}">
+      </div>
     </div>
 
-    <div class="adv" id="advStrip">
-      <div class="adv-c"><div class="i">🚚</div><div class="t">${t("advFree")}</div></div>
-      <div class="adv-c"><div class="i">🌍</div><div class="t">${t("advUz")}</div></div>
-      <div class="adv-c"><div class="i">🛡️</div><div class="t">${t("advQual")}</div></div>
-      <div class="adv-c"><div class="i">💬</div><div class="t">${t("advConsult")}</div></div>
+    ${featured.length ? `
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t">${featTitle}</div><div class="sec-cnt">01–${String(featured.length).padStart(2,"0")}</div></div>
+      <div class="sec-sub">${featSub}</div>
     </div>
+    <div class="hstrip" id="featStrip">
+      ${featured.map((p, i) => cardHtml(p, i)).join("")}
+    </div>` : ""}
 
     ${STORE_NEWS.length ? `
     <div class="sec">
-      <div class="sec-h"><div class="sec-t"><span class="bar"></span>📰 ${lang==="ru"?"Новости и акции":"Yangiliklar va aksiyalar"}</div></div>
+      <div class="sec-h"><div class="sec-t">${lang==="ru"?"Новости и акции":"Yangiliklar"}</div></div>
     </div>
     <div class="news-strip" id="newsStrip">
-      ${STORE_NEWS.map(n=>`<div class="news-c"><b>✨ ${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join("")}
+      ${STORE_NEWS.map(n=>`<div class="news-c"><b>${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join("")}
     </div>` : ""}
 
     <div class="sec">
-      <div class="sec-h"><div class="sec-t"><span class="bar"></span>${t("cats")}</div>
+      <div class="sec-h"><div class="sec-t">${t("cats")}</div>
         <div class="sec-l" onclick="go('catalog')">${t("all")} →</div></div>
       <div class="cat-grid">
         ${CATEGORIES.map((c,i)=>{
@@ -315,22 +398,23 @@ function renderHome(){
       </div>
     </div>
 
+    ${panels.length ? `
     <div class="sec">
-      <div class="sec-h"><div class="sec-t"><span class="bar"></span>${t("popular")}</div>
+      <div class="sec-h"><div class="sec-t">${t("popular")}</div>
         <div class="sec-l" onclick="openCat('panel')">${t("all")} →</div></div>
     </div>
-    <div class="prod-grid">${panels.map((p,i)=>cardHtml(p,i)).join("")}</div>
+    <div class="prod-grid">${panels.map((p,i)=>cardHtml(p,i)).join("")}</div>` : ""}
 
     ${STORE_REVIEWS.length ? `
     <div class="sec">
-      <div class="sec-h"><div class="sec-t"><span class="bar"></span>⭐ ${lang==="ru"?"Отзывы клиентов":"Mijozlarimiz fikrlari"}</div></div>
+      <div class="sec-h"><div class="sec-t">${lang==="ru"?"Отзывы клиентов":"Mijozlar fikrlari"}</div></div>
     </div>
     <div class="news-strip">
       ${STORE_REVIEWS.map(r=>`<div class="rev-c"><div style="font-size:12px;margin-bottom:4px">${"⭐".repeat(Math.max(1,Math.min(5,r.rating||5)))} <b style="font-size:12px">${esc(r.name||"Mijoz")}</b></div><p style="font-size:12px;color:var(--fg-m);line-height:1.4">"${esc(r.feedback)}"</p></div>`).join("")}
     </div>` : ""}
     <div style="height:14px"></div>
   `;
-  enableHScroll(el("advStrip"));
+  enableHScroll(el("featStrip"));
   startHero();
 }
 function startHero(){
@@ -465,8 +549,8 @@ function openSheet(id){
       <div class="sheet-cat">${c?catEm(c)+" "+catName(c):""}</div>
       <div class="sheet-nm">${esc(p.name)}</div>
       <div class="sheet-pr${isAsk?" ask":""}">${sheetPrHtml}</div>
-      ${typeof p.stock_qty==="number"?`<div style="font-size:12px;margin-bottom:10px;font-weight:700;color:${p.stock_qty>5?"#10B981":(p.stock_qty>0?"#F59E0B":"#EF4444")}">${p.stock_qty>0?`📦 Ombor: ${p.stock_qty} ${t("units")[p.unit]||p.unit||"dona"}`:`🔴 ${t("outOfStock")}`}</div>`:""}
-      ${p.img?`<button class="cmod-sub" type="button" style="width:100%;margin-bottom:12px;background:rgba(198,163,106,.16);color:var(--gold)" onclick="openWallViz('${esc(p.id)}')">🎨 ${lang==="ru"?"Примерить на стене":"Devorda ko'rish (3D/Foto)"}</button>`:""}
+      ${typeof p.stock_qty==="number"?`<div style="font-size:12px;margin-bottom:10px;font-weight:700;color:${p.stock_qty>5?"var(--muted-ok)":(p.stock_qty>0?"var(--accent2)":"var(--danger)")}">${p.stock_qty>0?`📦 ${lang==="ru"?"В наличии":"Omborda"}: ${p.stock_qty} ${t("units")[p.unit]||p.unit||"dona"}`:t("outOfStock")}</div>`:""}
+      <button class="cmod-sub" type="button" style="width:100%;margin-bottom:12px;background:var(--accent-soft);border-color:var(--accent);color:var(--accent2)" onclick="closeSheet();openSellerChat('${esc(p.name)}')">💬 ${t("sellerAsk")}</button>
       <div class="specs">${p.specs.map(s=>`<div class="row"><span class="k">${esc(s[0])}</span><span class="v">${esc(s[1])}</span></div>`).join("")}</div>
       ${prodDesc(p)?`<div class="sheet-sec-t">${t("descLabel")}</div><p class="sheet-desc">${esc(prodDesc(p))}</p>`:""}
       ${p.note?`<div class="sheet-note"><span>💡</span><span>${esc(p.note)}</span></div>`:""}
@@ -828,6 +912,7 @@ function renderProfile(){
         <div class="irow" onclick="showOrders()"><div class="i">📦</div><div class="t"><b>${t("myOrders")}</b><span>${orders.length} ${t("pcs")}</span></div><div class="arr">›</div></div>
       </div>
       <div class="info-card">
+        <div class="irow" onclick="openSellerChat('')"><div class="i">💬</div><div class="t"><b>${t("mSeller")}</b><span>${t("sellerCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openUsta()"><div class="i">🚚</div><div class="t"><b>${t("ustaTitle")}</b><span>${t("ustaCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openPayUpload()"><div class="i">💳</div><div class="t"><b>${t("mPay")}</b><span>${t("payCardSub")}</span></div><div class="arr">›</div></div>
         <div class="irow" onclick="openTel()"><div class="i">📞</div><div class="t"><b>${t("phone")}</b><span>${CONTACT.phone} · ${CONTACT.payTg || "@qwerty_00728"}</span></div><div class="arr">›</div></div>
@@ -908,6 +993,28 @@ async function showOrders(){
 }
 
 /* ═══════════ CHECKOUT ═══════════ */
+let coDeliveryMethod = "delivery"; // delivery | pickup | cargo
+let coPayMethod = "cash"; // cash | card | bank
+
+function setCoDelivery(m){
+  coDeliveryMethod = m;
+  document.querySelectorAll("[data-dm]").forEach(b => b.classList.toggle("on", b.dataset.dm === m));
+  const box = el("coLocBox");
+  if(box) box.style.display = m === "pickup" ? "none" : "block";
+}
+function setCoPay(pm){
+  coPayMethod = pm;
+  document.querySelectorAll("[data-pm]").forEach(b => b.classList.toggle("on", b.dataset.pm === pm));
+  const hint = el("coPayHint");
+  if(hint){
+    hint.textContent = pm === "cash"
+      ? (lang==="ru" ? "Оплата наличными при получении заказа" : "Buyurtmani qabul qilib olganingizda naqd pulda to'laysiz")
+      : (pm === "card"
+        ? (lang==="ru" ? "После заказа отправьте фото чека карты в чат бота" : "Buyurtmadan so'ng karta o'tkazma chekini botga yuklaysiz")
+        : (lang==="ru" ? "Реквизиты и договор выставляются оператором" : "Operator hisob-faktura va rekvizitlarni yuboradi"));
+  }
+}
+
 function renderCheckout(){
   const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id));
   if(!ids.length){ go("cart"); return; }
@@ -915,24 +1022,55 @@ function renderCheckout(){
   const items = ids.map(id=>{ const p=prod(id),q=cart[id];
     return `<div class="specs" style="margin-bottom:8px"><div class="row"><span class="k">${esc(p.name)} × ${q}</span><span class="v">${esc(linePriceStr(p,q))}</span></div></div>`; }).join("");
   const saved = store.get("profileInfo",{});
+  if(saved.deliveryMethod) coDeliveryMethod = saved.deliveryMethod;
+  if(saved.payMethod) coPayMethod = saved.payMethod;
+  const dmBtns = [
+    ["delivery", lang==="ru"?"🚚 Доставка":"🚚 Yetkazib berish"],
+    ["pickup", lang==="ru"?"🏬 Самовывоз":"🏬 Olib ketish"],
+    ["cargo", lang==="ru"?"🚛 Регион / Фура":"🚛 Viloyatga"],
+  ].map(([k, l]) => `<button type="button" class="opt-pill${coDeliveryMethod===k?" on":""}" data-dm="${k}" onclick="setCoDelivery('${k}')">${l}</button>`).join("");
+  const pmBtns = [
+    ["cash", lang==="ru"?"💵 Наличные":"💵 Naqd"],
+    ["card", lang==="ru"?"💳 Карта":"💳 Karta orqali"],
+    ["bank", lang==="ru"?"🏦 Перечисление":"🏦 Hisob raqam"],
+  ].map(([k, l]) => `<button type="button" class="opt-pill${coPayMethod===k?" on":""}" data-pm="${k}" onclick="setCoPay('${k}')">${l}</button>`).join("");
+
   el("p-checkout").innerHTML = `
     <div class="lp-hdr"><button class="bk" onclick="go('cart')"><svg viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><h2>${t("coH")}</h2></div></div>
     <div class="co-form">
       <div class="field"><label>${t("coName")} *</label><input id="coName" placeholder="${t("coName")}" value="${esc(saved.name||"")}"></div>
-      <div class="field"><label>${t("coPhone")} *</label><input id="coPhone" type="tel" inputmode="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone||"")}"></div>
-      <div class="field"><label>${t("coAddr")}</label><input id="coAddr" placeholder="${t("coAddr")}" value="${esc(saved.addr||"")}"></div>
+      <div class="field"><label>${t("coPhone")} (+998) *</label><input id="coPhone" type="tel" inputmode="numeric" maxlength="17" placeholder="+998 90 123 45 67" value="${esc(formatUzPhone(saved.phone||""))}"></div>
+
+      <label style="display:block;font-size:11.5px;font-weight:700;color:var(--fg-m);margin-bottom:5px">${lang==="ru"?"Способ получения":"Yetkazib berish usuli"}</label>
+      <div class="opt-grid">${dmBtns}</div>
+
+      <div id="coLocBox" style="display:${coDeliveryMethod==="pickup"?"none":"block"}">
+        <div class="field-row">
+          <div class="field"><label>${lang==="ru"?"Область / Город":"Shahar / Viloyat"}</label><select id="coReg"></select></div>
+          <div class="field"><label>${lang==="ru"?"Район / Город":"Tuman / Shahar"}</label><select id="coDist"></select></div>
+        </div>
+        <div class="field"><label>${lang==="ru"?"Уточните адрес (улица, дом, ориентир)":"Aniqroq manzilni kiriting (ko'cha, uy, mo'ljal)"} *</label><input id="coAddr" placeholder="${lang==="ru"?"Например: Чиланзар 9-кв, дом 12":"Masalan: Chilonzor 9-kvartal, 12-uy, mo'ljal..."}" value="${esc(saved.addressDetail||saved.addr||"")}"></div>
+      </div>
+
+      <label style="display:block;font-size:11.5px;font-weight:700;color:var(--fg-m);margin-bottom:5px">${lang==="ru"?"Способ оплаты":"To'lov usulini tanlang"}</label>
+      <div class="opt-grid">${pmBtns}</div>
+      <div id="coPayHint" style="font-size:11.5px;color:var(--fg-m);margin:-4px 0 12px"></div>
+
       <div class="field"><label>${t("coComment")}</label><textarea id="coComment" rows="2" style="resize:none">${esc(saved.comment||"")}</textarea></div>
-      <div class="sec-t" style="font-size:16px;margin:14px 0 10px"><span class="bar"></span>${t("coItems")}</div>
+      <div class="sec-t" style="font-size:14px;margin:12px 0 8px">${t("coItems")}</div>
       ${items}
       <div class="field" style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
         <div style="flex:1"><label>${lang==="ru"?"Промокод":"Promokod (ixtiyoriy)"}</label><input id="coPromo" value="${esc(appliedPromo?appliedPromo.code:"")}" placeholder="DEKOR10"></div>
-        <button class="cmod-sub" type="button" style="padding:11px 14px" onclick="applyCartPromo()">${lang==="ru"?"Применить":"Qo'llash"}</button>
+        <button class="cmod-sub" type="button" style="padding:11px 16px" onclick="applyCartPromo()">${lang==="ru"?"Применить":"Qo'llash"}</button>
       </div>
-      ${appliedPromo?`<div style="font-size:12px;color:#10B981;font-weight:700;margin-bottom:6px">🎟 ${esc(appliedPromo.code)} (-${appliedPromo.discount_pct}%)</div>`:""}
+      ${appliedPromo?`<div style="font-size:12px;color:var(--muted-ok);font-weight:700;margin-bottom:6px">🎟 ${esc(appliedPromo.code)} (-${appliedPromo.discount_pct}%)</div>`:""}
       <div class="cart-tot" style="padding:4px 2px"><span>${t("total")}</span><b>${fmtTotals(totals)}</b></div>
       ${totals.hasAsk?`<div class="cart-note" style="margin-bottom:12px">${t("cartNote")}</div>`:""}
-      <button class="btn-primary" id="coSubmit" style="margin-bottom:20px">🚀 ${t("coSubmit")}</button>
+      <button class="btn-primary" id="coSubmit" style="margin-bottom:20px">${t("coSubmit")}</button>
     </div>`;
+  bindUzPhoneInput(el("coPhone"));
+  populateRegionSelects("coReg", "coDist", saved.region || "", saved.district || "");
+  setCoPay(coPayMethod);
   el("coSubmit").addEventListener("click", submitOrder);
 }
 
@@ -957,11 +1095,13 @@ function buildOrderChatText(order){
     const ptxt = it.price ? (typeof it.price === "number" ? fmtSum(it.price) : it.price) : t("priceAsk");
     return `• ${it.name} × ${it.qty} = ${ptxt}`;
   });
+  const pmMap = { cash: "💵 Naqd", card: "💳 Karta orqali", bank: "🏦 Hisob raqam orqali" };
   return [
     `#BUYURTMA №${order.id}`,
     `👤 ${order.name}`,
     `📞 ${order.phone}`,
     order.addr ? `📍 ${order.addr}` : null,
+    `💳 To'lov: ${pmMap[order.pay_method] || "💵 Naqd"}`,
     order.comment ? `💬 ${order.comment}` : null,
     order.promo ? `🎟 Promokod ${order.promo}` : null,
     ``,
@@ -972,11 +1112,26 @@ function buildOrderChatText(order){
 }
 
 async function submitOrder(){
-  const name=el("coName").value.trim(), phone=el("coPhone").value.trim();
-  const addr=el("coAddr").value.trim(), comment=el("coComment").value.trim();
+  const name = el("coName").value.trim();
+  const phoneRaw = el("coPhone").value.trim();
+  const region = el("coReg")?.value || "";
+  const district = el("coDist")?.value || "";
+  const addressDetail = (el("coAddr")?.value || "").trim();
+  const comment = el("coComment").value.trim();
   if(!name){ toast(t("needName")); el("coName").focus(); hapticN("error"); return; }
-  if(!phone){ toast(t("needPhone")); el("coPhone").focus(); hapticN("error"); return; }
-  store.set("profileInfo",{name,phone,addr,comment});
+  if(!isValidUzPhone(phoneRaw)){ toast(t("needPhone")); el("coPhone").focus(); hapticN("error"); return; }
+  const phone = formatUzPhone(phoneRaw);
+  const fullAddr = coDeliveryMethod === "pickup"
+    ? "Do'kondan olib ketish (Samovizov)"
+    : [region, district, addressDetail].filter(Boolean).join(", ");
+  if(coDeliveryMethod !== "pickup" && !addressDetail){
+    toast(lang==="ru"?"Уточните адрес":"Aniqroq manzilni kiriting (ko'cha, uy)");
+    el("coAddr")?.focus(); hapticN("error"); return;
+  }
+  store.set("profileInfo", {
+    name, phone, region, district, addressDetail, addr: fullAddr,
+    deliveryMethod: coDeliveryMethod, payMethod: coPayMethod, comment,
+  });
   const ids = Object.keys(cart).filter(id=>cart[id]>0&&prod(id)&&!isProdOos(prod(id)));
   if(!ids.length){ toast(t("outOfStock")); go("cart"); return; }
   const totals = calcCartTotals(ids);
@@ -991,7 +1146,9 @@ async function submitOrder(){
   const order = {
     id: Date.now().toString().slice(-6),
     date: now.toLocaleDateString("ru-RU") + " " + now.toTimeString().slice(0,5),
-    name, phone, addr, comment, items,
+    name, phone, region, district, address_detail: addressDetail,
+    delivery_method: coDeliveryMethod, pay_method: coPayMethod,
+    addr: fullAddr, comment, items,
     promo: appliedPromo ? appliedPromo.code : "",
     sum: totals.sumUzs, sumUsd: totals.sumUsd,
     total: totalStr, lang
@@ -1093,6 +1250,8 @@ function refreshAll(){
   if(activeId==="p-catalog") fillGrid();
   if(activeId==="p-cart") renderCart();
   if(activeId==="p-home") {
+    const strip = el("featStrip");
+    if(strip){ const feat=PRODUCTS.filter(p=>p.img&&!isProdOos(p)).slice(0,10); strip.innerHTML=feat.map((p,i)=>cardHtml(p,i)).join(""); }
     const grid = $("#p-home .prod-grid");
     if(grid){ const panels=PRODUCTS.filter(p=>p.cat==="panel"&&p.img).slice(0,6); grid.innerHTML=panels.map((p,i)=>cardHtml(p,i)).join(""); }
   }
@@ -1140,31 +1299,36 @@ function openZamer(){ openUsta(); }
 function openUsta(){
   const saved = store.get("profileInfo",{});
   el("ustaTitle").textContent = t("ustaTitle");
-  el("ustaSub").textContent = t("ustaSub");
+  el("ustaSub").textContent = lang==="ru" ? "Выберите город/область и район доставки" : "Shahar / viloyat, tuman va aniq manzilni kiriting";
   el("uNameLbl").textContent = t("coName") + " *";
-  el("uPhoneLbl").textContent = t("coPhone") + " *";
-  el("uAddrLbl").textContent = t("coAddr");
+  el("uPhoneLbl").textContent = t("coPhone") + " (+998) *";
+  el("uAddrLbl").textContent = lang==="ru" ? "Уточните адрес (улица, дом)" : "Aniqroq manzilni kiriting";
   el("ustaSendBtn").textContent = t("ustaBtn");
   el("ustaCloseBtn").textContent = t("close");
   el("uName").value = saved.name || "";
-  el("uPhone").value = saved.phone || "";
-  el("uAddr").value = saved.addr || "";
+  el("uPhone").value = formatUzPhone(saved.phone || "");
+  el("uAddr").value = saved.addressDetail || saved.addr || "";
+  bindUzPhoneInput(el("uPhone"));
+  populateRegionSelects("uReg", "uDist", saved.region || "", saved.district || "");
   el("ustaOv").classList.add("on");
   syncBackButton();
 }
 function closeUsta(){ el("ustaOv").classList.remove("on"); syncBackButton(); }
 async function submitUsta(){
-  const name = el("uName").value.trim(), phone = el("uPhone").value.trim(), addr = el("uAddr").value.trim();
+  const name = el("uName").value.trim(), phoneRaw = el("uPhone").value.trim();
+  const region = el("uReg")?.value || "", district = el("uDist")?.value || "", addrDet = el("uAddr").value.trim();
   if(!name){ toast(t("needName")); el("uName").focus(); hapticN("error"); return; }
-  if(!phone){ toast(t("needPhone")); el("uPhone").focus(); hapticN("error"); return; }
+  if(!isValidUzPhone(phoneRaw)){ toast(t("needPhone")); el("uPhone").focus(); hapticN("error"); return; }
+  const phone = formatUzPhone(phoneRaw);
+  const addr = [region, district, addrDet].filter(Boolean).join(", ");
   const prev = store.get("profileInfo",{});
-  store.set("profileInfo",{...prev, name, phone, addr});
+  store.set("profileInfo",{...prev, name, phone, region, district, addressDetail: addrDet, addr});
   const dateStr = new Date().toLocaleDateString("ru-RU");
   if(tg && tg.initData){
     const btn = el("ustaSendBtn");
     if(btn){ btn.disabled = true; }
     try{
-      const apiRes = await callClientApi("/api/client/submit-delivery", { name, phone, addr, date: dateStr });
+      const apiRes = await callClientApi("/api/client/submit-delivery", { name, phone, region, district, address_detail: addrDet, addr, date: dateStr });
       if(apiRes && apiRes.ok){
         if(btn){ btn.disabled = false; }
         toast(t("orderOk"));
@@ -1172,7 +1336,7 @@ async function submitUsta(){
         hapticN("success");
         return;
       }
-    }catch(e){}
+    }catch(e){ toast("❌ " + e.message); }
     if(btn){ btn.disabled = false; }
   }
   const payload = JSON.stringify({ type:"delivery", name, phone, addr, date: dateStr });
@@ -1353,62 +1517,121 @@ async function submitClientIssue(){
   }catch(e){ toast("❌ " + e.message); }
 }
 
-/* ─── Wall Canvas Visualizer ─── */
-let vizProdImg = null, vizBgImg = null, vizRoomTheme = "warm";
-function openWallViz(pid){
-  const p = prod(pid); if(!p || !p.img) return;
-  el("vizTitle").textContent = "🎨 " + p.name;
-  vizProdImg = new Image(); vizProdImg.onload = drawViz; vizProdImg.src = imgUrl(p.img);
-  el("vizOv").classList.add("on"); syncBackButton(); drawViz();
-}
-function closeViz(){ el("vizOv").classList.remove("on"); syncBackButton(); }
-function setVizRoom(mode){ vizRoomTheme = mode; vizBgImg = null; drawViz(); }
-function uploadVizBg(inp){
-  const f = inp.files && inp.files[0]; if(!f) return;
-  const r = new FileReader(); r.onload = ev => { const im = new Image(); im.onload = () => { vizBgImg = im; drawViz(); }; im.src = ev.target.result; }; r.readAsDataURL(f);
-}
-function drawViz(){
-  const cvs = el("vizCanvas"); if(!cvs) return;
-  const ctx = cvs.getContext("2d"), W = cvs.width, H = cvs.height;
-  ctx.clearRect(0, 0, W, H);
-  if(vizBgImg){
-    ctx.drawImage(vizBgImg, 0, 0, W, H);
-  } else {
-    const grd = ctx.createLinearGradient(0, 0, 0, H);
-    if(vizRoomTheme === "dark"){ grd.addColorStop(0, "#1A2538"); grd.addColorStop(1, "#0E1726"); }
-    else { grd.addColorStop(0, "#EFEAE0"); grd.addColorStop(1, "#DED6C5"); }
-    ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = vizRoomTheme === "dark" ? "#0A101B" : "#C6A36A";
-    ctx.fillRect(0, H - 56, W, 56); // floor strip
+/* ─── Sotuvchiga murojaat (Live Seller Inquiry) ─── */
+let _chatProductName = "";
+async function openSellerChat(productName = ""){
+  _chatProductName = String(productName || "").trim();
+  const tagBox = el("chatProdTag");
+  if(tagBox){
+    if(_chatProductName){ tagBox.textContent = "🏷 " + _chatProductName; tagBox.style.display = "block"; }
+    else { tagBox.style.display = "none"; }
   }
-  if(vizProdImg && vizProdImg.complete && vizProdImg.naturalWidth){
-    const sz = Number(el("vizScale")?.value || 110);
-    const alpha = Number(el("vizAlpha")?.value || 92) / 100;
-    const cols = Math.min(6, Math.max(1, Math.floor((W - 80) / sz)));
-    const rows = Math.min(3, Math.max(1, Math.floor((H - 110) / sz)));
-    const startX = (W - cols * sz) / 2, startY = (H - 56 - rows * sz) / 2;
-    ctx.save(); ctx.globalAlpha = alpha;
-    for(let r = 0; r < rows; r++){
-      for(let c = 0; c < cols; c++){
-        ctx.drawImage(vizProdImg, startX + c * sz, startY + r * sz, sz - 2, sz - 2);
-      }
+  const saved = store.get("profileInfo", {});
+  if(el("chatPhone")){
+    el("chatPhone").value = formatUzPhone(saved.phone || "");
+    bindUzPhoneInput(el("chatPhone"));
+  }
+  if(el("chatMsgIn") && _chatProductName && !el("chatMsgIn").value.trim()){
+    el("chatMsgIn").value = `${_chatProductName} bo'yicha ma'lumot olmoqchi edim.`;
+  }
+  el("chatOv").classList.add("on");
+  syncBackButton();
+  const histEl = el("chatHist");
+  if(histEl && tg && tg.initData){
+    try{
+      const res = await callClientApi("/api/client/chat", {});
+      const msgs = res.messages || [];
+      if(msgs.length){
+        histEl.style.display = "flex";
+        histEl.innerHTML = msgs.slice(-12).map(m => {
+          const isMe = m.sender_role === "customer";
+          return `<div class="cbub ${isMe?"me":"st"}">${esc(m.text || "")}<small>${isMe?"Siz":"Sotuvchi"} · ${esc((m.created_at||"").slice(11,16))}</small></div>`;
+        }).join("");
+        histEl.scrollTop = histEl.scrollHeight;
+      } else histEl.style.display = "none";
+    }catch(_){ if(histEl) histEl.style.display = "none"; }
+  } else if(histEl) histEl.style.display = "none";
+}
+function closeSellerChat(){ el("chatOv").classList.remove("on"); syncBackButton(); }
+function fillChatChip(txt){
+  const ta = el("chatMsgIn"); if(!ta) return;
+  ta.value = _chatProductName ? `${_chatProductName}: ${txt}` : txt;
+  ta.focus();
+}
+async function submitSellerChat(){
+  const text = (el("chatMsgIn")?.value || "").trim();
+  if(!text){ toast("Savolingizni yozing"); el("chatMsgIn")?.focus(); return; }
+  const phRaw = (el("chatPhone")?.value || "").trim();
+  const phDigits = phRaw.replace(/\D/g, "");
+  let phone = "";
+  if(phDigits.length > 3){
+    if(!isValidUzPhone(phRaw)){ toast(t("needPhone")); el("chatPhone")?.focus(); return; }
+    phone = formatUzPhone(phRaw);
+  }
+  if(tg && tg.initData){
+    const btn = el("chatSendBtn"); if(btn) btn.disabled = true;
+    try{
+      await callClientApi("/api/client/chat-send", { text, product_name: _chatProductName, phone });
+      if(el("chatMsgIn")) el("chatMsgIn").value = "";
+      hapticN("success");
+      toast("✅ Murojaatingiz sotuvchiga yuborildi!");
+      await openSellerChat(_chatProductName);
+    }catch(e){ toast("❌ " + e.message); }
+    finally{ if(btn) btn.disabled = false; }
+    return;
+  }
+  const botUser = CONTACT.tg.replace("@","");
+  const msg = (_chatProductName ? `🏷 ${_chatProductName}\n` : "") + (phone ? `📞 ${phone}\n` : "") + text;
+  const url = "https://t.me/" + botUser + "?text=" + encodeURIComponent(msg);
+  closeSellerChat();
+  try{ if(tg && tg.openTelegramLink){ tg.openTelegramLink(url); return; } }catch(e){}
+  window.open(url, "_blank");
+}
+
+function applyLiveCatalogPayload(catData){
+  if(!catData || !Array.isArray(catData.products)) return false;
+  if(Array.isArray(catData.categories) && catData.categories.length){
+    CATEGORIES.splice(0, CATEGORIES.length, ...catData.categories);
+  }
+  PRODUCTS.splice(0, PRODUCTS.length, ...catData.products.map(p => ({ specs: [], ...p })));
+  if(catData.settings && typeof catData.settings === "object"){
+    for(const k of ["phone","payTg","addr","channelUrl","channelName","igUrl","igName"]){
+      if(catData.settings[k]) CONTACT[k] = catData.settings[k];
     }
-    ctx.restore();
+    if(catData.settings.usdRate && !isNaN(Number(catData.settings.usdRate))) USD_RATE = Number(catData.settings.usdRate);
+    if(catData.settings.hours){ T.uz.hoursV = catData.settings.hours; T.ru.hoursV = catData.settings.hours; }
+    applyLangChrome();
   }
+  if(Array.isArray(catData.news)) STORE_NEWS = catData.news;
+  if(Array.isArray(catData.public_reviews)) STORE_REVIEWS = catData.public_reviews;
+  if(Array.isArray(catData.active_promos)) ACTIVE_PROMOS = catData.active_promos;
+  return true;
 }
+
 function loadDynamicPrices(){
   try{
     const q = "?t=" + Date.now();
     Promise.all([
       fetch("store_extra.json" + q, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
       fetch("prices.json" + q, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
-    ]).then(([extra, pmap]) => {
+    ]).then(async ([extra, pmap]) => {
       let changed = false;
       if(extra && applyStoreExtra(extra)) changed = true;
       if(pmap && applyPriceOverrides(pmap)) changed = true;
+      const apiBase = await resolveStoreApi();
+      if(apiBase){
+        try{
+          const r = await fetch(apiBase + "/api/public/catalog" + q, { cache: "no-store" });
+          if(r.ok){
+            const live = await r.json();
+            if(live && live.ok && applyLiveCatalogPayload(live)) changed = true;
+          }
+        }catch(_){}
+      }
       if(changed){
         refreshAll();
         if(curTab==="home") renderHome();
+        if(curTab==="catalog") renderCatalog();
       }
     }).catch(()=>{});
   }catch(e){}
@@ -1424,13 +1647,11 @@ function shareApp(){
 
 /* theme */
 function applyTheme(){
-  let dark;
-  if(theme==="dark") dark=true; else if(theme==="light") dark=false;
-  else dark = tg && tg.colorScheme ? tg.colorScheme==="dark" : matchMedia("(prefers-color-scheme:dark)").matches;
-  document.documentElement.classList.toggle("dark",dark);
+  const dark = theme === "light" ? false : true;
+  document.documentElement.classList.toggle("dark", dark);
   const ti = el("themeIcon");
   if(ti) ti.innerHTML = dark ? ICO.sun : ICO.moon;
-  try{ tg.setHeaderColor(dark?"#0E1726":"#FFFFFF"); tg.setBackgroundColor(dark?"#10151F":"#F6F2EA"); }catch(e){}
+  try{ tg.setHeaderColor(dark?"#090807":"#F7F4EF"); tg.setBackgroundColor(dark?"#090807":"#F7F4EF"); }catch(e){}
 }
 function toggleTheme(){ const cur=document.documentElement.classList.contains("dark"); theme=cur?"light":"dark"; store.set("theme",theme); applyTheme(); haptic("light"); }
 function toggleLang(){
@@ -1444,6 +1665,7 @@ function toggleLang(){
 /* ═══════════ init ═══════════ */
 function init(){
   try{ if(tg){ tg.ready(); tg.expand(); tg.enableClosingConfirmation&&tg.enableClosingConfirmation(); } }catch(e){}
+  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 950);
   applyLangChrome();
   applyTheme();
   updateBadge();
@@ -1458,7 +1680,7 @@ function init(){
   el("menuOv").addEventListener("click",closeMenu);
   function closeMenu(){ el("menu").classList.remove("on"); setTimeout(()=>el("menuOv").classList.remove("on"),150); }
   document.querySelectorAll(".mi").forEach(m=>m.addEventListener("click",()=>{ closeMenu();
-    const a=m.dataset.m; if(a==="usta")openUsta(); if(a==="pay")openPayUpload(); if(a==="channel")openChannel(); if(a==="ig")openIg(); if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
+    const a=m.dataset.m; if(a==="seller")openSellerChat(''); if(a==="usta")openUsta(); if(a==="pay")openPayUpload(); if(a==="channel")openChannel(); if(a==="ig")openIg(); if(a==="share")shareApp(); if(a==="call")openTel(); if(a==="map")openMap(); if(a==="about")go("profile"); }));
   el("sheetOv").addEventListener("click",closeSheet);
   el("sheetX").addEventListener("click",closeSheet);
   el("callOv").addEventListener("click",closeTel);
@@ -1470,7 +1692,7 @@ function init(){
 
   try{ tg.BackButton.onClick(()=>{
     if(el("revOv") && el("revOv").classList.contains("on")){ closeReview(); return; }
-    if(el("vizOv") && el("vizOv").classList.contains("on")){ closeViz(); return; }
+    if(el("chatOv") && el("chatOv").classList.contains("on")){ closeSellerChat(); return; }
     if(el("zoomOv").classList.contains("on")){ closeZoom(); return; }
     if(el("ustaOv").classList.contains("on")){ closeUsta(); return; }
     if(el("callOv").classList.contains("on")){ closeTel(); return; }
