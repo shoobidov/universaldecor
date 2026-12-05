@@ -1016,25 +1016,28 @@ function renderOrders() {
     const pubBtn = isOwner() && cc === 1 && o.client_feedback
       ? `<button class="btn-sm ${o.review_published ? "btn-ok" : "btn-gold"}" onclick="toggleReviewPublish('${esc(o.order_id)}',${!o.review_published})">${o.review_published ? "📢 Do'konda" : "⭐ Do'konga chiqarish"}</button>`
       : "";
+    const unclaimed = !o.handled_by && o.status === "new";
+    const needClaimFirst = !isOwner() && !o.handled_by;
+    const actionsHtml = needClaimFirst
+      ? `<button class="btn-sm btn-ok" onclick="claimOrder('${esc(o.order_id)}')">🙋‍♂️ Qabul qilish</button>`
+      : `${o.status === "new" ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','accepted')">✅ Qabul</button>` : ""}
+         ${o.status !== "done" && o.status !== "cancelled" ? `<button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button><button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>` : ""}
+         ${finishBtn}
+         ${pubBtn}
+         ${isOwner() ? `<button class="btn-sm btn-gold" onclick="openAssignModal('order','${esc(o.order_id)}','${esc(o.handled_by || "")}')">👤 ${o.handled_by ? "@" + esc(o.handled_by) : "Hodim"}</button>` : ""}
+         <button class="btn-sm btn-navy" onclick="openMsgModal('${esc(o.order_id)}')">💬 Xabar</button>
+         ${o.status !== "cancelled" && o.status !== "done" ? `<button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌</button>` : ""}`;
     return `
-      <div class="card">
+      <div class="card"${unclaimed ? ` style="border-color:rgba(16,185,129,.55)"` : ""}>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer;gap:6px" onclick="toggleOrderDet('${esc(o.order_id)}')">
           <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap">${payBdg}<span class="badge ${stCls}">${stLbl}</span></div>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ""}</div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ` · <b style="color:var(--gold)">Yangi (qabul qilinmagan)</b>`}</div>
         ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
         ${clientBox}
         ${showDet && o.details_text ? `<div class="ord-det">${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          ${o.status === "new" ? `<button class="btn-sm btn-ok" onclick="setOrderStatus('${esc(o.order_id)}','accepted')">✅ Qabul</button>` : ""}
-          ${o.status !== "done" && o.status !== "cancelled" ? `<button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button><button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>` : ""}
-          ${finishBtn}
-          ${pubBtn}
-          ${isOwner() ? `<button class="btn-sm btn-gold" onclick="openAssignModal('order','${esc(o.order_id)}','${esc(o.handled_by || "")}')">👤 ${o.handled_by ? "@" + esc(o.handled_by) : "Hodim"}</button>` : ""}
-          <button class="btn-sm btn-navy" onclick="openMsgModal('${esc(o.order_id)}')">💬 Xabar</button>
-          ${o.status !== "cancelled" && o.status !== "done" ? `<button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌</button>` : ""}
-        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${actionsHtml}</div>
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Buyurtmalar yo'q</div>`;
   el("app").innerHTML = `<div class="wrap"><div class="chips">${chips}</div>${rows}</div>`;
@@ -1074,6 +1077,10 @@ async function savePrivateModal(oid) {
   if (!driver_name || !driver_phone) { toast("Ism va telefon kiriting"); return; }
   try { await api(`/api/orders/${encodeURIComponent(oid)}/delivery`, { method: "POST", body: JSON.stringify({ delivery_type: "private", driver_name, driver_phone, car }) }); closeModal(); toast("🚚 Yo'lga chiqdi!"); await loadOrders(); }
   catch (e) { toast("❌ " + e.message); }
+}
+async function claimOrder(oid) {
+  try { await api(`/api/orders/${encodeURIComponent(oid)}/claim`, { method: "POST", body: "{}" }); toast("🙋‍♂️ Buyurtma sizga biriktirildi!"); await loadOrders(); }
+  catch (e) { toast("❌ " + e.message); await loadOrders(); }
 }
 async function setOrderStatus(oid, status) {
   try { await api(`/api/orders/${encodeURIComponent(oid)}/status`, { method: "POST", body: JSON.stringify({ status }) }); toast("✅ Status yangilandi"); await loadOrders(); }
