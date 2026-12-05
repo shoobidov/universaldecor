@@ -26,13 +26,19 @@
     "PB_25": {
       "name": "Polistirol lomboz (2.5 kg)",
       "cat": "polibeton",
-      "unit": "dona",
-      "tag": null,
-      "stock_qty": null,
-      "price": null,
+      "unit": "Qop",
+      "tag": "Sum",
+      "stock_qty": 500,
+      "price": 85000,
       "usd": null,
       "priceText": null,
-      "specs": []
+      "specs": [
+        [
+          "O'lcham",
+          "Yarim tayyor mahsulot"
+        ]
+      ],
+      "stock": true
     }
   },
   "deleted_ids": [],
