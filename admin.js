@@ -21,7 +21,7 @@ let expandedOrders = new Set();
 let admCalcMode = "plintus";
 let activeChatUid = 0;
 let chatFilterStaff = "";
-let cache = { stats: null, analytics: null, staffKpi: [], staffAccounts: [], products: [], categories: [], orders: [], payments: [], chats: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
+let cache = { stats: null, analytics: null, staffKpi: [], staffAccounts: [], botUsers: [], products: [], categories: [], orders: [], payments: [], chats: [], departments: [], drivers: [], stickers: null, news: [], storeSettings: {}, topics: {}, promos: [] };
 let pendingImg = null;
 
 const el = id => document.getElementById(id);
@@ -165,22 +165,26 @@ async function doSetup() {
   finally { if (el("setupBtn")) el("setupBtn").disabled = false; }
 }
 
-function renderLogin(err = "", suggestedUser = "") {
+function renderLogin(err = "", suggestedUser = "", loginRole = "owner") {
   el("bnav").style.display = "none";
   el("logoutBtn").style.display = "none";
   el("refreshBtn").style.display = "none";
+  const isStaffLogin = loginRole === "staff";
+  const isDrvLogin = loginRole === "driver";
   el("hdrTitle").textContent = "Universal Decor";
-  el("hdrSub").textContent = "Admin kirish";
+  el("hdrSub").textContent = isStaffLogin ? "Hodim kirishi" : (isDrvLogin ? "Haydovchi kirishi" : "Admin kirish");
+  const cardIcon = isStaffLogin ? "👤" : (isDrvLogin ? "🚚" : "🔐");
+  const cardTitle = isStaffLogin ? "Hodim Paneli" : (isDrvLogin ? "Haydovchi Paneli" : "Admin Panel");
   el("app").innerHTML = `
     <div class="login-wrap">
       <div class="card login-card">
-        <div class="login-ic">🔐</div>
-        <h2 style="font-size:18px;margin-bottom:4px">Admin Panel</h2>
+        <div class="login-ic">${cardIcon}</div>
+        <h2 style="font-size:18px;margin-bottom:4px">${cardTitle}</h2>
         <p style="font-size:12px;color:var(--fg-m);margin-bottom:16px">Login va parolingizni kiriting</p>
         <div class="field"><label>Login</label><input id="lUser" value="${esc(suggestedUser)}" autocomplete="username" placeholder="Loginingiz"></div>
         <div class="field"><label>Parol</label><input id="lPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
         <button class="btn" id="loginBtn" onclick="doLogin()">Kirish</button>
-        <button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--gold);width:100%" onclick="renderSetup(true,'${esc(suggestedUser)}')">🔑 Parolni unutdingizmi?</button>
+        ${loginRole === "owner" ? `<button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--gold);width:100%" onclick="renderSetup(true,'${esc(suggestedUser)}')">🔑 Parolni unutdingizmi?</button>` : ""}
         <div class="err-txt" id="lErr">${esc(err)}</div>
       </div>
     </div>`;
@@ -194,9 +198,12 @@ async function doLogin() {
     const res = await api("/api/login", { method: "POST", body: JSON.stringify({ username, password, initData: tg ? tg.initData : "" }) });
     token = res.token; adminInfo = res.admin;
     localStorage.removeItem("ud_manual_logout");
+    sessionStorage.removeItem("ud_staff_logout");
     localStorage.removeItem("ud_owner_backup");
     localStorage.setItem("ud_admin_token", token);
     localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+    const curTgUid = tg?.initDataUnsafe?.user?.id || adminInfo?.tg_user_id;
+    if (curTgUid) localStorage.setItem("ud_last_tg_uid", String(curTgUid));
     enterPanel();
   } catch (e) { el("lErr").textContent = e.message; }
   finally { if (el("loginBtn")) el("loginBtn").disabled = false; }
@@ -204,13 +211,15 @@ async function doLogin() {
 
 function logout() {
   clearInterval(window._udAutoTimer); window._udAutoTimer = null;
+  const prevRole = (adminInfo && adminInfo.role) || "owner";
   token = ""; adminInfo = null;
   curTab = "stats"; statsSub = "sales";
-  localStorage.setItem("ud_manual_logout", "1");
+  if (prevRole === "owner") localStorage.setItem("ud_manual_logout", "1");
+  else sessionStorage.setItem("ud_staff_logout", "1");
   localStorage.removeItem("ud_owner_backup");
   localStorage.removeItem("ud_admin_token");
   localStorage.removeItem("ud_admin_info");
-  renderLogin();
+  renderLogin("", "", prevRole);
 }
 
 function updateNavBadges(stats) {
@@ -1255,11 +1264,13 @@ const STICKER_EVENT_LABELS = {
 };
 
 async function loadDepts() {
-  const [res, sAccRes, tres, dres, sres, prRes, stRes] = await Promise.all([
-    api("/api/departments"), api("/api/staff-accounts"), api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/promos"), api("/api/store-settings"),
+  const [res, sAccRes, buRes, tres, dres, sres, prRes, stRes] = await Promise.all([
+    api("/api/departments"), api("/api/staff-accounts"), api("/api/bot-users").catch(() => ({ users: [] })),
+    api("/api/topics"), api("/api/drivers"), api("/api/stickers"), api("/api/promos"), api("/api/store-settings"),
   ]);
   cache.departments = res.departments || [];
   cache.staffAccounts = (sAccRes && sAccRes.accounts) || [];
+  cache.botUsers = (buRes && buRes.users) || [];
   cache.topics = tres.topics || {};
   cache.drivers = dres.drivers || [];
   cache.stickers = sres || {};
@@ -1433,11 +1444,37 @@ function renderSystemTab() {
   el("app").innerHTML = `<div class="wrap"><div class="chips">${chips}</div>${body}</div>`;
 }
 
-function openNewStaffModal() {
+function _botUsersOptionsHtml(excludeStaff = true) {
+  const users = (cache.botUsers || []).filter(u => !excludeStaff || (!u.is_staff && !u.is_admin));
+  const all = users.length ? users : (cache.botUsers || []);
+  return `<option value="">— Ro'yxatdan tanlang (${all.length} ta) —</option>` + all.map(u => {
+    const tag = u.username ? (u.username.startsWith("@") ? u.username : "@" + u.username) : "";
+    const roleTag = u.is_staff ? " [Hodim]" : (u.is_admin ? " [Admin]" : "");
+    return `<option value="${u.user_id}" data-name="${esc(u.full_name || "")}" data-uname="${esc(tag)}">${esc(u.full_name || "Foydalanuvchi")} ${tag ? "(" + esc(tag) + ")" : ""} · ID:${u.user_id}${roleTag}</option>`;
+  }).join("");
+}
+
+function pickBotUserForStaff(selEl, tgInputId, nameInputId) {
+  const opt = selEl && selEl.options ? selEl.options[selEl.selectedIndex] : null;
+  if (!opt || !opt.value) return;
+  if (el(tgInputId)) el(tgInputId).value = opt.value;
+  if (nameInputId && el(nameInputId) && !el(nameInputId).value.trim()) {
+    el(nameInputId).value = opt.dataset.name || "";
+  }
+}
+
+async function openNewStaffModal() {
+  if (!cache.botUsers || !cache.botUsers.length) {
+    try { const bu = await api("/api/bot-users"); cache.botUsers = bu.users || []; } catch (_) {}
+  }
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:8px">👤 Yangi Hodim (ID orqali)</h3>
-    <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Hodim <b>@universal_decor_staffbot</b> ga kirib <code>/myid</code> yozadi va ID sini yuboradi.</div>
-    <div class="field"><label>Telegram User ID *</label><input id="saTg" type="number" inputmode="numeric" placeholder="Masalan: 6703250073"></div>
+    <h3 style="font-size:16px;margin-bottom:8px">👤 Yangi Hodim Biriktirish</h3>
+    <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Botga kirgan foydalanuvchidan tanlang <b>yoki</b> Telegram ID / <code>@username</code> kiriting.</div>
+    <div class="field">
+      <label>👥 Bot foydalanuvchilaridan tanlash</label>
+      <select onchange="pickBotUserForStaff(this,'saTg','saName')">${_botUsersOptionsHtml(true)}</select>
+    </div>
+    <div class="field"><label>Telegram ID yoki @username *</label><input id="saTg" type="text" placeholder="6703250073 yoki @username"></div>
     <div class="grid2" style="margin-bottom:0">
       <div class="field"><label>Ismi (ixtiyoriy — avto)</label><input id="saName" placeholder="Avtomatik Telegramdan"></div>
       <div class="field"><label>Bo'lim</label><input id="saDept" value="Sotuv" placeholder="Sotuv / Kassa"></div>
@@ -1445,7 +1482,7 @@ function openNewStaffModal() {
     <details style="margin:6px 0 10px;font-size:12px;color:var(--fg-m)">
       <summary style="cursor:pointer;font-weight:600">⚙️ Login / Parol (ixtiyoriy — brauzer uchun)</summary>
       <div class="grid2" style="margin-top:8px;margin-bottom:0">
-        <div class="field"><label>Login (avto)</label><input id="saUser" placeholder="id_..."></div>
+        <div class="field"><label>Login (avto)</label><input id="saUser" placeholder="Avto"></div>
         <div class="field"><label>Parol (avto)</label><input id="saPass" placeholder="Avto"></div>
       </div>
     </details>
@@ -1457,24 +1494,31 @@ async function saveNewStaffAcc() {
   const tg_user_id = el("saTg").value.trim();
   const full_name = el("saName").value.trim(), dept_name = el("saDept").value.trim();
   const username = (el("saUser")?.value || "").trim(), password = (el("saPass")?.value || "").trim();
-  if (!tg_user_id || !/^\d+$/.test(tg_user_id) || Number(tg_user_id) <= 0) {
-    toast("Telegram User ID raqamini kiriting"); return;
+  if (!tg_user_id) {
+    toast("Telegram ID, @username kiriting yoki ro'yxatdan tanlang"); return;
   }
   try {
     await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ tg_user_id, full_name, dept_name, username, password }) });
-    closeModal(); toast("✅ Hodim ID orqali biriktirildi!");
+    closeModal(); toast("✅ Hodim biriktirildi!");
     if (curTab === "depts") await loadDepts(); else await loadStats();
   } catch (e) { toast("❌ " + e.message); }
 }
-function openStaffTgModal(sid) {
+async function openStaffTgModal(sid) {
   const sa = (cache.staffAccounts || []).find(x => Number(x.id) === Number(sid));
   if (!sa) return;
+  if (!cache.botUsers || !cache.botUsers.length) {
+    try { const bu = await api("/api/bot-users"); cache.botUsers = bu.users || []; } catch (_) {}
+  }
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:8px">🆔 Telegram ID ulash</h3>
-    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px"><b>${esc(sa.full_name)}</b> (@${esc(sa.username)}) — hodim botga <code>/myid</code> yozib o'z User ID raqamini oladi.</div>
+    <h3 style="font-size:16px;margin-bottom:8px">🆔 Telegram ulash</h3>
+    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px"><b>${esc(sa.full_name)}</b> (@${esc(sa.username)}) — ro'yxatdan tanlang yoki ID / <code>@username</code> kiriting.</div>
     <div class="field">
-      <label>Telegram User ID</label>
-      <input id="saEditTg" type="number" inputmode="numeric" value="${sa.tg_user_id ? esc(sa.tg_user_id) : ""}" placeholder="Masalan: 6065824256">
+      <label>👥 Bot foydalanuvchilaridan tanlash</label>
+      <select onchange="pickBotUserForStaff(this,'saEditTg','')">${_botUsersOptionsHtml(false)}</select>
+    </div>
+    <div class="field">
+      <label>Telegram ID yoki @username</label>
+      <input id="saEditTg" type="text" value="${sa.tg_user_id ? esc(sa.tg_user_id) : ""}" placeholder="6065824256 yoki @username">
     </div>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn" onclick="saveStaffTg(${sa.id},false)">Saqlash</button>
@@ -1485,12 +1529,11 @@ function openStaffTgModal(sid) {
 }
 async function saveStaffTg(sid, unlink = false) {
   const raw = unlink ? "0" : (el("saEditTg")?.value || "").trim();
-  if (!unlink && !/^\d+$/.test(raw)) { toast("Telegram ID raqamini kiriting (faqat raqam)"); return; }
-  if (!unlink && Number(raw) <= 0) { toast("Telegram ID 0 dan katta bo'lishi kerak"); return; }
+  if (!unlink && !raw) { toast("Telegram ID yoki @username kiriting"); return; }
   try {
-    await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ tg_user_id: unlink ? 0 : Number(raw) }) });
+    await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ tg_user_id: unlink ? 0 : raw }) });
     closeModal();
-    toast(unlink ? "🔓 Telegram ID uzildi" : "✅ Telegram ID ulandi!");
+    toast(unlink ? "🔓 Telegram uzildi" : "✅ Telegram ulandi!");
     await loadDepts();
   } catch (e) { toast("❌ " + e.message); }
 }
@@ -2055,16 +2098,50 @@ function exitImpersonate() {
       });
     }
   } catch (e) {}
-  if (token) { enterPanel(); return; }
+  if (!tg || !tg.initData) {
+    if (token) { enterPanel(); return; }
+    renderLogin();
+    return;
+  }
   const manualOut = localStorage.getItem("ud_manual_logout") === "1";
   try {
-    const st = await api("/api/auth/status", { method: "POST", body: JSON.stringify({ initData: tg ? tg.initData : "" }) });
+    const st = await api("/api/auth/status", { method: "POST", body: JSON.stringify({ initData: tg.initData }) });
+    if (st.tg_verified && st.tg_user_id) {
+      const lastTg = localStorage.getItem("ud_last_tg_uid") || "";
+      if (lastTg && lastTg !== String(st.tg_user_id)) {
+        token = ""; adminInfo = null;
+        localStorage.removeItem("ud_admin_token");
+        localStorage.removeItem("ud_admin_info");
+        localStorage.removeItem("ud_manual_logout");
+        localStorage.removeItem("ud_owner_backup");
+        sessionStorage.removeItem("ud_staff_logout");
+      }
+      localStorage.setItem("ud_last_tg_uid", String(st.tg_user_id));
+    }
+    const role = st.role || "owner";
+    if (role !== "owner") {
+      if (token && adminInfo && adminInfo.role === role) { enterPanel(); return; }
+      const staffOut = sessionStorage.getItem("ud_staff_logout") === "1";
+      if (!staffOut && st.tg_verified && st.auto_token && st.admin) {
+        token = st.auto_token; adminInfo = st.admin;
+        localStorage.setItem("ud_admin_token", token);
+        localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
+        enterPanel();
+      } else {
+        renderLogin("", st.username || "", role);
+      }
+      return;
+    }
+    if (token) { enterPanel(); return; }
     if (!manualOut && st.tg_verified && st.auto_token && st.admin) {
       token = st.auto_token; adminInfo = st.admin;
       localStorage.setItem("ud_admin_token", token);
       localStorage.setItem("ud_admin_info", JSON.stringify(adminInfo));
       enterPanel();
     } else if (st.tg_verified && st.needs_setup) renderSetup(false);
-    else renderLogin("", manualOut ? "" : (st.username || ""));
-  } catch (e) { renderLogin(); }
+    else renderLogin("", manualOut ? "" : (st.username || ""), "owner");
+  } catch (e) {
+    if (token) { enterPanel(); return; }
+    renderLogin();
+  }
 })();
