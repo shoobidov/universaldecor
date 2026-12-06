@@ -2318,10 +2318,12 @@ function exitImpersonate() {
 }
 
 (async function init() {
+  setTimeout(() => { const s = el("udSplash"); if (s) s.remove(); }, 700);
   try {
     if (tg) {
       tg.ready(); tg.expand();
       if (tg.colorScheme === "dark") document.documentElement.classList.add("dark");
+      try { tg.setHeaderColor("#0B253E"); tg.setBackgroundColor(tg.colorScheme === "dark" ? "#091524" : "#F6F2EA"); } catch (_) {}
       if (tg.BackButton) tg.BackButton.onClick(() => {
         if (el("modOv") && el("modOv").classList.contains("on")) closeModal();
         else if (curTab === "chats" && activeChatUid > 0) { activeChatUid = 0; loadChats(); }
