@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Universal Decor — Admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preload" as="image" href="img/brand_splash.jpg?v=35">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -104,15 +105,18 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 .promo-prev{width:100%;max-height:300px;object-fit:contain;border-radius:12px;border:1px solid var(--gold);background:var(--surf2);margin-bottom:8px}
 .drv-map{width:100%;height:290px;border-radius:14px;overflow:hidden;border:1.5px solid var(--gold);background:#1B2434;margin-bottom:10px;z-index:1}
 .drv-eta-bar{display:flex;justify-content:space-between;align-items:center;background:var(--navy);color:#fff;padding:10px 12px;border-radius:12px;margin-bottom:10px;border:1px solid rgba(198,163,106,.4);font-size:12px}
+.mod-actions{display:flex;gap:8px;margin-top:12px}
+.mod-actions .btn{flex:1}
+.img-prev{display:none;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid var(--brd)}
 .ud-pin{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.45);border:2px solid #fff}
-.ud-pin-a{background:#0E1726;color:#E5C17D;border-color:#C6A36A}
+.ud-pin-a{background:#0B253E;color:#E5C17D;border-color:#C6A36A}
 .ud-pin-b{background:#10B981}
 .ud-car-ic{font-size:24px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));transition:transform .4s ease}
 </style>
 </head>
 <body>
 <div class="ud-splash" id="udSplash" onclick="this.remove()">
-  <img src="img/brand_splash.jpg?v=34" alt="Universal Decor">
+  <img src="img/brand_splash.jpg?v=35" alt="Universal Decor">
 </div>
 <header class="hdr">
   <div class="hdr-l">
@@ -140,6 +144,6 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=32"></script>
+<script src="admin.js?v=33"></script>
 </body>
 </html>
