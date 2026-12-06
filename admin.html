@@ -8,8 +8,10 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-:root{--bg:#F6F2EA;--card:#FFFFFF;--surf2:#EFEAE0;--fg:#111827;--fg-m:#6B7280;--navy:#0E1726;--gold:#C6A36A;--gold2:#E5C17D;--brd:#E5DFD3;--ok:#10B981;--err:#EF4444;--warn:#F59E0B;--info:#3B82F6}
-html.dark{--bg:#0E1420;--card:#161F30;--surf2:#1E293D;--fg:#F3F4F6;--fg-m:#9CA3AF;--brd:#263248}
+:root{--bg:#F6F2EA;--card:#FFFFFF;--surf2:#EFEAE0;--fg:#0B253E;--fg-m:#5B6578;--navy:#0B253E;--gold:#C6A36A;--gold2:#E5C17D;--brd:#E5DFD3;--ok:#10B981;--err:#EF4444;--warn:#F59E0B;--info:#3B82F6}
+html.dark{--bg:#091524;--card:#102136;--surf2:#172C47;--fg:#F6F2EA;--fg-m:#9AA9BE;--brd:#1F3554}
+.ud-splash{position:fixed;inset:0;z-index:250;background:#0B253E;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ud-splash img{width:100%;height:100%;max-width:520px;object-fit:contain;display:block}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;padding-bottom:78px}
 .hdr{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(198,163,106,.28)}
@@ -109,6 +111,9 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 </style>
 </head>
 <body>
+<div class="ud-splash" id="udSplash" onclick="this.remove()">
+  <img src="img/brand_splash.jpg?v=34" alt="Universal Decor">
+</div>
 <header class="hdr">
   <div class="hdr-l">
     <div class="hdr-logo">UD</div>
@@ -135,6 +140,6 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=31"></script>
+<script src="admin.js?v=32"></script>
 </body>
 </html>
