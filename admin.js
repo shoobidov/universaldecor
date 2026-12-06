@@ -2318,7 +2318,7 @@ function exitImpersonate() {
 }
 
 (async function init() {
-  setTimeout(() => { const s = el("udSplash"); if (s) s.remove(); }, 700);
+  setTimeout(() => { const s = el("udSplash"); if (s) s.remove(); }, 950);
   try {
     if (tg) {
       tg.ready(); tg.expand();
