@@ -1709,7 +1709,7 @@ async function _refreshTrackPoll(){
         L.marker(A, { icon: mkPin("A") }).addTo(_trkMap).bindPopup(esc(tr.origin?.addr || "Universal Decor ombori"));
         L.marker(B, { icon: mkPin("B") }).addTo(_trkMap).bindPopup(esc(tr.dest?.addr || "Mijoz manzili"));
         _trkDoneLine = L.polyline([A, C], { color: "#10B981", weight: 4, opacity: 0.85 }).addTo(_trkMap);
-        _trkRouteLine = L.polyline([C, B], { color: "#E86F33", weight: 4, dashArray: "7 6" }).addTo(_trkMap);
+        _trkRouteLine = L.polyline([C, B], { color: "#C6A36A", weight: 4, dashArray: "7 6" }).addTo(_trkMap);
         _trkCarMarker = L.marker(C, { icon: mkCar(), zIndexOffset: 500 }).addTo(_trkMap);
         _trkCurPos = C;
         _trkMap.fitBounds(L.latLngBounds([A, B, C]), { padding: [32, 32] });
@@ -1874,7 +1874,7 @@ function applyTheme(){
   document.documentElement.classList.toggle("dark", dark);
   const ti = el("themeIcon");
   if(ti) ti.innerHTML = dark ? ICO.sun : ICO.moon;
-  try{ tg.setHeaderColor(dark?"#090807":"#F7F4EF"); tg.setBackgroundColor(dark?"#090807":"#F7F4EF"); }catch(e){}
+  try{ tg.setHeaderColor(dark?"#091524":"#F6F2EA"); tg.setBackgroundColor(dark?"#091524":"#F6F2EA"); }catch(e){}
 }
 function toggleFullscreen(){
   try{
@@ -1901,7 +1901,7 @@ function toggleLang(){
 /* ═══════════ init ═══════════ */
 function init(){
   try{ if(tg){ tg.ready(); tg.expand(); tg.enableClosingConfirmation&&tg.enableClosingConfirmation(); } }catch(e){}
-  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 950);
+  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 700);
   applyLangChrome();
   applyTheme();
   updateBadge();
