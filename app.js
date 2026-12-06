@@ -287,9 +287,9 @@ function enableHScroll(node){
   node.addEventListener("click", e => { if(dragged){ e.stopPropagation(); e.preventDefault(); dragged=false; } }, true);
 }
 
-const PH = `<div class="pc-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#DF713E" stroke-width="1.8"/></svg></div>`;
-const PHbig = `<div class="sheet-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#DF713E" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#DF713E" stroke-width="1.8"/></svg></div>`;
-const PHci = `<div class="ci-ph"><svg viewBox="0 0 60 60" fill="none"><rect x="10" y="16" width="40" height="9" rx="2" stroke="#DF713E" stroke-width="1.8"/><rect x="10" y="29" width="40" height="9" rx="2" stroke="#DF713E" stroke-width="1.8"/><rect x="10" y="42" width="26" height="6" rx="2" stroke="#DF713E" stroke-width="1.6"/></svg></div>`;
+const PH = `<div class="pc-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#C6A36A" stroke-width="1.8"/></svg></div>`;
+const PHbig = `<div class="sheet-ph"><svg viewBox="0 0 80 80" fill="none"><rect x="14" y="20" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="14" y="36" width="52" height="12" rx="2" stroke="#C6A36A" stroke-width="2"/><rect x="14" y="52" width="36" height="8" rx="2" stroke="#C6A36A" stroke-width="1.8"/></svg></div>`;
+const PHci = `<div class="ci-ph"><svg viewBox="0 0 60 60" fill="none"><rect x="10" y="16" width="40" height="9" rx="2" stroke="#C6A36A" stroke-width="1.8"/><rect x="10" y="29" width="40" height="9" rx="2" stroke="#C6A36A" stroke-width="1.8"/><rect x="10" y="42" width="26" height="6" rx="2" stroke="#C6A36A" stroke-width="1.6"/></svg></div>`;
 
 function priceHtml(p){
   if(typeof p.price === "number") return `<span class="v">${fmtSum(p.price)}</span>${p.unit?`<span class="u">/ ${t("units")[p.unit]||p.unit}</span>`:""}`;
@@ -389,8 +389,8 @@ function renderHome(){
       <div class="cat-grid">
         ${CATEGORIES.map((c,i)=>{
           const n = PRODUCTS.filter(p=>p.cat===c.id).length;
-          return `<div class="cat-c" style="animation-delay:${i*35}ms" onclick="openCat('${c.id}')">
-            <img src="${imgUrl(c.hero)}" alt="" decoding="async">
+          return `<div class="cat-c" onclick="openCat('${c.id}')">
+            ${c.hero ? `<img src="${imgUrl(c.hero)}" alt="" decoding="async">` : ""}
             <div class="ov"></div><div class="ic">${catEm(c)}</div>
             <div class="txt"><div class="nm">${catName(c)}</div><div class="cnt">${n} ${t("pcs")}</div></div>
           </div>`;
@@ -466,7 +466,7 @@ function cardHtml(p, idx=0){
           ? `<div class="pc-qty" onclick="event.stopPropagation()">
                <button onclick="chQty('${p.id}',-1)">−</button><span>${q}</span><button onclick="chQty('${p.id}',1)">+</button></div>`
           : `<button class="pc-add" onclick="addCart('${p.id}',event)">
-               <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>${t("add")}</button>`)}
+               <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${t("add")}</button>`)}
     </div>
   </div>`;
 }
@@ -1814,9 +1814,11 @@ async function submitSellerChat(){
 function applyLiveCatalogPayload(catData){
   if(!catData || !Array.isArray(catData.products)) return false;
   if(Array.isArray(catData.categories) && catData.categories.length){
-    CATEGORIES.splice(0, CATEGORIES.length, ...catData.categories);
+    const prevCats = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+    CATEGORIES.splice(0, CATEGORIES.length, ...catData.categories.map(c => ({ ...(prevCats[c.id] || {}), ...c })));
   }
-  PRODUCTS.splice(0, PRODUCTS.length, ...catData.products.map(p => ({ specs: [], ...p })));
+  const prevProds = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+  PRODUCTS.splice(0, PRODUCTS.length, ...catData.products.map(p => ({ specs: [], ...(prevProds[p.id] || {}), ...p })));
   if(catData.settings && typeof catData.settings === "object"){
     for(const k of ["phone","payTg","addr","channelUrl","channelName","igUrl","igName"]){
       if(catData.settings[k]) CONTACT[k] = catData.settings[k];
@@ -1901,7 +1903,7 @@ function toggleLang(){
 /* ═══════════ init ═══════════ */
 function init(){
   try{ if(tg){ tg.ready(); tg.expand(); tg.enableClosingConfirmation&&tg.enableClosingConfirmation(); } }catch(e){}
-  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 700);
+  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 950);
   applyLangChrome();
   applyTheme();
   updateBadge();
