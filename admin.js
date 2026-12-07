@@ -34,6 +34,28 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const fmtSum = n => Math.round(n || 0).toLocaleString("ru-RU").replace(/[\s\u00A0,]+/g, " ") + " so'm";
 const isOwner = () => !adminInfo || (adminInfo.role || "owner") === "owner";
 const isDriver = () => Boolean(adminInfo && adminInfo.role === "driver");
+/* ─── Rol matritsasi (server /api/me dan keladi) ─── */
+const ROLE_LABELS = { owner: "Bosh Admin", manager: "Menejer", sales: "Sotuvchi", accountant: "Hisobchi", warehouse: "Omborchi" };
+const ROLE_ICONS = { owner: "👑", manager: "🧭", sales: "🛒", accountant: "🧾", warehouse: "📦" };
+const SALES_PERMS = ["self","stats.view","products.view","orders.view","orders.update","payments.view","payments.review","drivers.view","news.view","settings.view","password","kpi.view","chats.view","chats.reply","promo.share","calc.use"];
+let myPerms = null, mySrole = "sales";
+const can = p => isOwner() || (myPerms || SALES_PERMS).includes(p);
+const myRoleKey = () => isOwner() ? "owner" : (mySrole || "sales");
+async function loadMyPerms() {
+  if (isOwner() || isDriver()) return;
+  try {
+    const r = await api("/api/me");
+    myPerms = r.perms || null; mySrole = r.srole || "sales";
+    if (adminInfo) adminInfo.srole = mySrole;
+    renderRoleNav();
+    const sub = el("hdrSub");
+    if (sub && adminInfo) sub.textContent = `${ROLE_ICONS[mySrole] || "👤"} ${ROLE_LABELS[mySrole] || "Hodim"} · ${adminInfo.full_name || adminInfo.username}`;
+    if (!navAllowed(curTab)) goTab(firstAllowedTab());
+  } catch (_) {}
+}
+const NAV_PERM = { orders: "orders.view", payments: "payments.view", chats: "chats.view", products: "products.view", calc: "calc.use" };
+const navAllowed = t => isOwner() || t === "driver" || !NAV_PERM[t] || can(NAV_PERM[t]);
+const firstAllowedTab = () => ["orders", "payments", "chats", "products", "calc"].find(navAllowed) || "calc";
 
 const TAB_TITLES = { stats: "Nazorat", chats: "Mijoz Chatlari", products: "Katalog", orders: "Zakazlar", payments: "To'lov cheklari", depts: "Tizim", calc: "Kalkulyator" };
 const STATUS_META = {
@@ -64,7 +86,7 @@ function syncAdminBackBtn() {
 }
 
 function openModal(html) { pendingImg = null; el("modBox").innerHTML = html; el("modOv").classList.add("on"); syncAdminBackBtn(); }
-function closeModal() { pendingImg = null; el("modOv").classList.remove("on"); el("modBox").innerHTML = ""; syncAdminBackBtn(); }
+function closeModal() { pendingImg = null; el("modOv").classList.remove("on"); setTimeout(() => { if (!el("modOv").classList.contains("on")) el("modBox").innerHTML = ""; }, 240); syncAdminBackBtn(); }
 
 function readCompressedImage(fileInput, previewId) {
   const file = fileInput.files && fileInput.files[0];
@@ -256,7 +278,7 @@ function renderRoleNav() {
   }
   const tabs = isOwner()
     ? [["stats", "📊", "Nazorat"], ["chats", "💬", "Chatlar"], ["products", "📦", "Katalog"], ["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["depts", "⚙️", "Tizim"]]
-    : [["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["chats", "💬", "Chat"], ["products", "📣", "Reklama"], ["calc", "🧮", "Hisob"]];
+    : [["orders", "🧾", "Zakazlar"], ["payments", "💳", "Cheklar"], ["chats", "💬", "Chat"], [ "products", (can("products.stock") || can("products.price")) ? "📦" : "📣", (can("products.stock") || can("products.price")) ? "Katalog" : "Reklama"], ["calc", "🧮", "Hisob"]].filter(x => navAllowed(x[0]));
   nav.innerHTML = tabs.map(([t, ic, lbl]) => `
     <button class="nb${curTab === t ? " on" : ""}" data-t="${t}" onclick="goTab('${t}')">
       <i>${ic}</i><span>${lbl}</span>
@@ -274,11 +296,12 @@ function enterPanel() {
   const uName = adminInfo ? (adminInfo.full_name || adminInfo.username) : "Admin";
   el("hdrSub").textContent = isDriver()
     ? `🚚 Haydovchi · ${uName}${adminInfo.car ? " (" + adminInfo.car + ")" : ""}`
-    : (isOwner() ? `👑 Bosh Admin · ${uName}` : `👤 Hodim · ${uName}`);
+    : (isOwner() ? `👑 Bosh Admin · ${uName}` : `${ROLE_ICONS[myRoleKey()] || "👤"} ${ROLE_LABELS[myRoleKey()] || "Hodim"} · ${uName}`);
   if (isDriver()) curTab = "driver";
   else if (!isOwner() && (curTab === "depts" || curTab === "stats")) curTab = "orders";
   if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 10000);
   goTab(curTab);
+  loadMyPerms();
 }
 
 async function silentAutoRefresh() {
@@ -311,6 +334,7 @@ async function goTab(tab) {
   else if (!isOwner() && (tab === "depts" || tab === "stats")) tab = "orders";
   if (tab !== "chats") activeChatUid = 0;
   curTab = tab;
+  { const ap = el("app"); ap.classList.add("anim"); clearTimeout(window._animT); window._animT = setTimeout(() => ap.classList.remove("anim"), 900); }
   syncAdminBackBtn();
   el("hdrTitle").textContent = isDriver()
     ? "Haydovchi Paneli"
@@ -713,7 +737,9 @@ function renderProducts() {
       ? `<button class="btn-sm btn-gold" title="Tahrirlash" onclick="openEditProductModal('${esc(p.id)}')">✏️</button>
          <button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>
          <button class="btn-sm btn-err" title="O'chirish" onclick="deleteProduct('${esc(p.id)}','${esc(p.name)}')">🗑</button>`
-      : `<button class="btn-sm btn-gold" onclick="openStaffPromoModal('${esc(p.id)}')">📣 Reklama</button>`;
+      : `${can("products.price") ? `<button class="btn-sm btn-gold" title="Narx" onclick="quickPrice('${esc(p.id)}')">💲</button>` : ""}
+         ${can("products.stock") ? `<button class="btn-sm ${inStock ? "btn-ok" : "btn-err"}" onclick="toggleStock('${esc(p.id)}',${!inStock})">${inStock ? "Bor" : "Tugadi"}</button>` : ""}
+         ${can("promo.share") ? `<button class="btn-sm btn-gold" onclick="openStaffPromoModal('${esc(p.id)}')">📣 Reklama</button>` : ""}`;
     return `
       <div class="row">
         ${thumbHtml}
@@ -984,6 +1010,13 @@ async function deleteProduct(pid, pName = "") {
     await loadProducts();
   } catch (e) { toast("❌ " + e.message); }
 }
+async function quickPrice(pid) {
+  const v = prompt("Yangi narx (masalan: 25000, 18$ yoki 0 = kelishiladi):");
+  if (v === null) return;
+  try { await api(`/api/products/${encodeURIComponent(pid)}/price`, { method: "POST", body: JSON.stringify({ raw_price: v }) }); toast("💲 Narx yangilandi"); await loadProducts(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+
 async function toggleStock(pid, stock) {
   try { await api(`/api/products/${encodeURIComponent(pid)}/stock`, { method: "POST", body: JSON.stringify({ stock }) }); toast(stock ? "🟢 Bor" : "🔴 Tugagan"); await loadProducts(); }
   catch (e) { toast("❌ " + e.message); }
@@ -1036,7 +1069,7 @@ function renderOrders() {
          ${o.status !== "done" && o.status !== "cancelled" ? `<button class="btn-sm btn-gold" onclick="dispatchYandex('${esc(o.order_id)}')">🚕 Yandex</button><button class="btn-sm btn-gold" onclick="dispatchPrivate('${esc(o.order_id)}')">🚚 Xususiy</button>` : ""}
          ${finishBtn}
          ${pubBtn}
-         ${isOwner() ? `<button class="btn-sm btn-gold" onclick="openAssignModal('order','${esc(o.order_id)}','${esc(o.handled_by || "")}')">👤 ${o.handled_by ? "@" + esc(o.handled_by) : "Hodim"}</button>` : ""}
+         ${can("orders.assign") ? `<button class="btn-sm btn-gold" onclick="openAssignModal('order','${esc(o.order_id)}','${esc(o.handled_by || "")}')">👤 ${o.handled_by ? "@" + esc(o.handled_by) : "Hodim"}</button>` : ""}
          <button class="btn-sm btn-navy" onclick="openMsgModal('${esc(o.order_id)}')">💬 Xabar</button>
          ${o.status !== "cancelled" && o.status !== "done" ? `<button class="btn-sm btn-err" onclick="setOrderStatus('${esc(o.order_id)}','cancelled')">❌</button>` : ""}`;
     return `
@@ -1241,7 +1274,7 @@ function renderPayments() {
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">👤 ${esc(p.customer_name)} (${esc(p.username)})${p.phone ? " · " + esc(p.phone) : ""} · ${esc(p.created_at)}${p.assigned_to ? ` · 👨‍💼 <b>@${esc(p.assigned_to)}</b>` : ""}</div>
         ${p.order_total ? `<div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px">💰 Buyurtma summasi: ${esc(p.order_total)}</div>` : ""}
         ${mediaHtml}
-        ${isOwner() && p.status === "pending" ? `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:7px;padding:8px" onclick="openAssignModal('payment','${esc(p.pay_id)}','${esc(p.assigned_to || "")}')">👤 Hodimga biriktirish ${p.assigned_to ? "(@" + esc(p.assigned_to) + ")" : ""}</button>` : ""}
+        ${can("payments.assign") && p.status === "pending" ? `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:7px;padding:8px" onclick="openAssignModal('payment','${esc(p.pay_id)}','${esc(p.assigned_to || "")}')">👤 Hodimga biriktirish ${p.assigned_to ? "(@" + esc(p.assigned_to) + ")" : ""}</button>` : ""}
         ${actionsRow}
         ${refundBox}
       </div>`;
@@ -1406,7 +1439,7 @@ function renderSystemTab() {
     const accRows = (cache.staffAccounts || []).map(sa => `
       <div class="row">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:13px">👤 ${esc(sa.full_name)} · <span style="color:var(--gold)">@${esc(sa.username)}</span></div>
+          <div style="font-weight:700;font-size:13px">👤 ${esc(sa.full_name)} · <span style="color:var(--gold)">@${esc(sa.username)}</span> <span class="badge b-new" style="cursor:pointer" title="Rolni o'zgartirish" onclick="openStaffRoleModal(${sa.id})">${ROLE_ICONS[sa.perm_role || "sales"] || "👤"} ${ROLE_LABELS[sa.perm_role || "sales"] || "Sotuvchi"}</span></div>
           <div style="font-size:11px;color:var(--fg-m)">Bo'lim: ${esc(sa.dept_name)} ${sa.tg_user_id ? "· TG ID: " + sa.tg_user_id : "· (TG ID yo'q)"}</div>
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0">
@@ -1598,6 +1631,7 @@ async function openNewStaffModal() {
       <div class="field"><label>Ismi (ixtiyoriy — avto)</label><input id="saName" placeholder="Avtomatik Telegramdan"></div>
       <div class="field"><label>Bo'lim</label><input id="saDept" value="Sotuv" placeholder="Sotuv / Kassa"></div>
     </div>
+    <div class="field"><label>🎭 Rol (ruxsatlar)</label><select id="saRole" onchange="el('saRoleHint').textContent=ROLE_HINTS[this.value]">${roleOptionsHtml("sales")}</select><div id="saRoleHint" style="font-size:11px;color:var(--fg-m);margin-top:4px">${ROLE_HINTS.sales}</div></div>
     <details style="margin:6px 0 10px;font-size:12px;color:var(--fg-m)">
       <summary style="cursor:pointer;font-weight:600">⚙️ Login / Parol (ixtiyoriy — brauzer uchun)</summary>
       <div class="grid2" style="margin-top:8px;margin-bottom:0">
@@ -1609,15 +1643,36 @@ async function openNewStaffModal() {
   `);
 }
 
+const ROLE_HINTS = {
+  sales: "🛒 O'ziga biriktirilgan zakaz, chek va chatlarni boshqaradi. Narx va tizimga tegmaydi.",
+  manager: "🧭 Barcha zakaz/chek/chatlarni ko'radi, hodimlarga biriktiradi, narx va qoldiqni o'zgartiradi, hisobot oladi.",
+  accountant: "🧾 Barcha cheklarni tasdiqlaydi va qaytaradi (vozvrat), hisobotlarni ko'radi. Katalogga tegmaydi.",
+  warehouse: "📦 Ombor qoldig'ini yuritadi, zakazlarni ko'radi va holatini yangilaydi. Cheklarni ko'rmaydi.",
+};
+const roleOptionsHtml = cur => ["sales", "manager", "accountant", "warehouse"].map(r => `<option value="${r}"${r === cur ? " selected" : ""}>${ROLE_ICONS[r]} ${ROLE_LABELS[r]}</option>`).join("");
+function openStaffRoleModal(sid) {
+  const sa = (cache.staffAccounts || []).find(x => x.id === sid); if (!sa) return;
+  openModal(`
+    <h3 style="font-size:16px;margin-bottom:8px">🎭 Rol: ${esc(sa.full_name)}</h3>
+    <div class="field"><select id="roleSel" onchange="el('roleHint').textContent=ROLE_HINTS[this.value]">${roleOptionsHtml(sa.perm_role || "sales")}</select></div>
+    <div id="roleHint" style="font-size:12px;color:var(--fg-m);margin-bottom:10px">${ROLE_HINTS[sa.perm_role || "sales"]}</div>
+    <div style="display:flex;gap:8px"><button class="btn" onclick="saveStaffRole(${sid})">✅ Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
+}
+async function saveStaffRole(sid) {
+  try { await api(`/api/staff-accounts/${sid}`, { method: "POST", body: JSON.stringify({ perm_role: el("roleSel").value }) }); closeModal(); toast("🎭 Rol yangilandi"); await loadDepts(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+
 async function saveNewStaffAcc() {
   const tg_user_id = el("saTg").value.trim();
   const full_name = el("saName").value.trim(), dept_name = el("saDept").value.trim();
   const username = (el("saUser")?.value || "").trim(), password = (el("saPass")?.value || "").trim();
+  const perm_role = el("saRole") ? el("saRole").value : "sales";
   if (!tg_user_id) {
     toast("Telegram ID, @username kiriting yoki ro'yxatdan tanlang"); return;
   }
   try {
-    await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ tg_user_id, full_name, dept_name, username, password }) });
+    await api("/api/staff-accounts", { method: "POST", body: JSON.stringify({ tg_user_id, full_name, dept_name, username, password, perm_role }) });
     closeModal(); toast("✅ Hodim biriktirildi!");
     if (curTab === "depts") await loadDepts(); else await loadStats();
   } catch (e) { toast("❌ " + e.message); }
@@ -1864,7 +1919,7 @@ function renderChatThreads() {
         </div>
         <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:5px">${t.phone ? "📞 " + esc(t.phone) + " · " : ""}${t.order_id ? "№" + esc(t.order_id) + " · " : ""}${esc(t.last_at || "")}</div>
         <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}${esc(t.last_text || "")}</div>
-        ${isOwner() ? `<div style="margin-top:8px;display:flex;justify-content:flex-end" onclick="event.stopPropagation()"><button class="btn-sm btn-gold" onclick="openAssignModal('chat','${t.customer_uid}','${esc(t.staff_username || "")}')">👤 ${t.staff_username ? "Almashtirish" : "Hodimga berish"}</button></div>` : ""}
+        ${can("chats.assign") ? `<div style="margin-top:8px;display:flex;justify-content:flex-end" onclick="event.stopPropagation()"><button class="btn-sm btn-gold" onclick="openAssignModal('chat','${t.customer_uid}','${esc(t.staff_username || "")}')">👤 ${t.staff_username ? "Almashtirish" : "Hodimga berish"}</button></div>` : ""}
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">${isOwner() ? "Hozircha mijoz xabarlari yo'q" : "Sizga biriktirilgan mijoz xabarlari hozircha yo'q"}</div>`;
 
@@ -1907,7 +1962,7 @@ async function refreshActiveChatMessages(silent = false) {
               <div style="font-size:11px;color:var(--fg-m)">${c.phone ? esc(c.phone) + " · " : ""}${res.staff_username ? "@" + esc(res.staff_username) : "Biriktirilmagan"}</div>
             </div>
           </div>
-          ${isOwner() ? `<button class="btn-sm btn-gold" onclick="openAssignModal('chat','${activeChatUid}','${esc(res.staff_username || "")}')">👤 Hodim</button>` : ""}
+          ${can("chats.assign") ? `<button class="btn-sm btn-gold" onclick="openAssignModal('chat','${activeChatUid}','${esc(res.staff_username || "")}')">👤 Hodim</button>` : ""}
         </div>
         <div class="chat-msgs" id="chatMsgBox">${msgHtml}</div>
         <div class="chat-inp-bar">
