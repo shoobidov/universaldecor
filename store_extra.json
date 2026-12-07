@@ -5,6 +5,35 @@
   "edited_products": {
     "UD50_50": {
       "stock": true
+    },
+    "FK101": {
+      "price": 23000,
+      "unit": "metr",
+      "stock": true
+    },
+    "FK102": {
+      "price": 23000,
+      "unit": "metr",
+      "stock": true
+    },
+    "FK104": {
+      "price": 17000,
+      "unit": "metr",
+      "stock": true
+    },
+    "FM201": {
+      "price": 12000,
+      "unit": "metr",
+      "stock": true
+    },
+    "FM204": {
+      "price": 12000,
+      "unit": "metr",
+      "stock": true
+    },
+    "UD80_65": {
+      "stock": false,
+      "stock_qty": 0
     }
   },
   "deleted_ids": [],
