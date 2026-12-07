@@ -554,6 +554,26 @@ a{color:inherit;text-decoration:none}
 .trk-ph img{width:100%;height:96px;object-fit:cover;border-radius:7px;margin-top:4px;cursor:zoom-in}
 .ud-pin{background:var(--accent);color:var(--accent-ink);border:2px solid #fff;border-radius:999px;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.45)}
 .ud-car-ic{font-size:24px;line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.65));transition:transform .45s linear}
+
+/* ═══ v31 · Animatsiyalar ═══ */
+@keyframes udUp{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes udFade{from{opacity:0}to{opacity:1}}
+body.fx .prod-grid>*{animation:udUp .5s cubic-bezier(.2,.8,.2,1) both}
+body.fx .prod-grid>*:nth-child(1){animation-delay:.02s}body.fx .prod-grid>*:nth-child(2){animation-delay:.06s}body.fx .prod-grid>*:nth-child(3){animation-delay:.10s}
+body.fx .prod-grid>*:nth-child(4){animation-delay:.14s}body.fx .prod-grid>*:nth-child(5){animation-delay:.18s}body.fx .prod-grid>*:nth-child(6){animation-delay:.22s}
+body.fx .prod-grid>*:nth-child(n+7){animation-delay:.26s}
+body.fx .hstrip>*{animation:udUp .5s cubic-bezier(.2,.8,.2,1) both}
+body.fx .hstrip>*:nth-child(2){animation-delay:.06s}body.fx .hstrip>*:nth-child(3){animation-delay:.12s}body.fx .hstrip>*:nth-child(n+4){animation-delay:.18s}
+.pc{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.pc:hover{transform:translateY(-4px)}
+.pc:active{transform:scale(.97)}
+.sheet{transition:transform .42s cubic-bezier(.2,.85,.25,1),opacity .3s,visibility 0s linear .42s}
+.sheet.on{transition:transform .42s cubic-bezier(.2,.85,.25,1),opacity .3s,visibility 0s}
+.sheet-foot .buy{transition:transform .12s,filter .2s}.sheet-foot .buy:active{transform:scale(.96)}
+.sheet-foot .buy:hover{filter:brightness(1.08)}
+button{transition:transform .12s ease,filter .2s}
+button:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -748,5 +768,6 @@ a{color:inherit;text-decoration:none}
 
 <script src="products.js?v=31"></script>
 <script src="app.js?v=36"></script>
+<script>document.body.classList.add('fx');setTimeout(function(){document.body.classList.remove('fx')},1800);</script>
 </body>
 </html>
