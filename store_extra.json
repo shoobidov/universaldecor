@@ -1,7 +1,72 @@
 {
   "custom_categories": [],
   "deleted_cats": [],
-  "custom_products": [],
+  "custom_products": [
+    {
+      "id": "PR_290_60",
+      "cat": "panel",
+      "name": "Polurutan (2.90×0.60)",
+      "img": "img/PR_qoya_120.jpg?v=29",
+      "img2": "img/PR_qoya_120_sw.jpg?v=29",
+      "specs": [
+        [
+          "O'lcham",
+          "290 × 60 sm"
+        ],
+        [
+          "Material",
+          "Polurutan"
+        ]
+      ],
+      "usd": 60,
+      "priceText": "60 $",
+      "price": null,
+      "unit": "dona",
+      "note": "Kalbasniy kley bilan yopishtiriladi, ustidan emulsiya/kraska beriladi. Suvga chidamli va izolyatsion."
+    },
+    {
+      "id": "PP25",
+      "cat": "penoplast",
+      "name": "Penoplast Blok 25 plt",
+      "img": "img/prod_PP_banner.jpg?v=29",
+      "specs": [
+        [
+          "O'lcham",
+          "1.00 × 2.00 m × 60 sm"
+        ],
+        [
+          "Zichlik",
+          "25 plt"
+        ]
+      ],
+      "usd": 110,
+      "priceText": "110 $",
+      "price": null,
+      "unit": "blok",
+      "note": "Bonus: qalinligini list qilib kesib beramiz. Obyom (10+ blok) uchun chegirma mavjud."
+    },
+    {
+      "id": "PP30",
+      "cat": "penoplast",
+      "name": "Penoplast Blok 30 plt",
+      "img": "img/prod_PP_banner.jpg?v=29",
+      "specs": [
+        [
+          "O'lcham",
+          "1.00 × 2.00 m × 60 sm"
+        ],
+        [
+          "Zichlik",
+          "30 plt"
+        ]
+      ],
+      "usd": 140,
+      "priceText": "140 $",
+      "price": null,
+      "unit": "blok",
+      "note": "Bonus: qalinligini list qilib kesib beramiz. Obyom (10+ blok) uchun chegirma mavjud."
+    }
+  ],
   "edited_products": {
     "UD50_50": {
       "stock": true
