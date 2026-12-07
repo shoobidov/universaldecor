@@ -112,6 +112,38 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 .ud-pin-a{background:#0B253E;color:#E5C17D;border-color:#C6A36A}
 .ud-pin-b{background:#10B981}
 .ud-car-ic{font-size:24px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));transition:transform .4s ease}
+
+/* ═══ v31 · Animatsiyalar (silliq ochilish) ═══ */
+@keyframes udFadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes udPop{from{opacity:0;transform:translateY(18px) scale(.94)}60%{transform:translateY(-2px) scale(1.01)}to{opacity:1;transform:none}}
+@keyframes udOv{from{opacity:0}to{opacity:1}}
+@keyframes udShimmer{from{background-position:-240px 0}to{background-position:240px 0}}
+@keyframes udToast{from{opacity:0;transform:translateX(-50%) translateY(14px) scale(.96)}to{opacity:1;transform:translateX(-50%) none}}
+@keyframes udBadge{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+#app.anim .wrap>.card,#app.anim .wrap>.row,#app.anim .wrap>.chips,#app.anim .wrap>.grid3,#app.anim .wrap>div{animation:udFadeUp .42s cubic-bezier(.2,.8,.2,1) both}
+#app.anim .wrap>*:nth-child(1){animation-delay:.00s}#app.anim .wrap>*:nth-child(2){animation-delay:.05s}#app.anim .wrap>*:nth-child(3){animation-delay:.10s}
+#app.anim .wrap>*:nth-child(4){animation-delay:.15s}#app.anim .wrap>*:nth-child(5){animation-delay:.20s}#app.anim .wrap>*:nth-child(n+6){animation-delay:.24s}
+#app.anim .card .row{animation:udFadeUp .38s cubic-bezier(.2,.8,.2,1) both}
+#app.anim .card .row:nth-child(2){animation-delay:.04s}#app.anim .card .row:nth-child(3){animation-delay:.08s}#app.anim .card .row:nth-child(4){animation-delay:.12s}
+#app.anim .card .row:nth-child(5){animation-delay:.16s}#app.anim .card .row:nth-child(6){animation-delay:.20s}#app.anim .card .row:nth-child(n+7){animation-delay:.24s}
+.mod-ov{display:flex!important;visibility:hidden;opacity:0;transition:opacity .22s ease,visibility 0s linear .22s;backdrop-filter:blur(0)}
+.mod-ov.on{visibility:visible;opacity:1;transition:opacity .22s ease,visibility 0s;backdrop-filter:blur(4px)}
+.mod-ov.on .mod{animation:udPop .38s cubic-bezier(.2,.9,.25,1.05) both}
+.toast{opacity:0;transform:translateX(-50%) translateY(14px);transition:opacity .25s,transform .3s cubic-bezier(.2,.9,.25,1.1)}
+.toast.on{opacity:1;transform:translateX(-50%) none}
+.nb{transition:color .2s,transform .15s}.nb i{transition:transform .25s cubic-bezier(.2,.9,.25,1.4)}
+.nb.on i{transform:translateY(-3px) scale(1.18)}
+.nb.on::after{content:"";position:absolute;top:-1px;left:30%;right:30%;height:3px;border-radius:0 0 4px 4px;background:var(--gold);animation:udFadeUp .3s both}
+.nb:active{transform:scale(.92)}
+.nb-bdg{animation:udBadge .4s cubic-bezier(.2,.9,.25,1.4) both}
+.btn,.btn-sm,.chip{transition:transform .12s ease,filter .2s,box-shadow .2s}
+.btn:hover,.btn-sm:hover{filter:brightness(1.07)}
+.btn:active,.btn-sm:active,.chip:active{transform:scale(.95)}
+.card{transition:box-shadow .25s,transform .25s}
+.card:hover{box-shadow:0 8px 24px rgba(0,0,0,.09)}
+.badge{transition:transform .15s}.badge:hover{transform:scale(1.06)}
+.skel{border-radius:10px;background:linear-gradient(90deg,rgba(128,128,128,.10) 25%,rgba(128,128,128,.22) 37%,rgba(128,128,128,.10) 63%);background-size:480px 100%;animation:udShimmer 1.2s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -144,6 +176,6 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=33"></script>
+<script src="admin.js?v=34"></script>
 </body>
 </html>
