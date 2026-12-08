@@ -2579,3 +2579,34 @@ function exitImpersonate() {
     renderLogin();
   }
 })();
+
+
+/* Parol maydonlariga "ko'rsatish" (ko'z) tugmasi: barcha type=password inputlarga avtomatik */
+function udEnhancePw(root) {
+  (root || document).querySelectorAll('input[type="password"]:not([data-pw])').forEach(inp => {
+    inp.setAttribute("data-pw", "1");
+    const w = document.createElement("span");
+    w.className = "pw-wrap";
+    inp.parentNode.insertBefore(w, inp);
+    w.appendChild(inp);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pw-eye";
+    b.setAttribute("aria-label", "Parolni ko'rsatish");
+    b.setAttribute("title", "Parolni ko'rsatish / yashirish");
+    b.textContent = "\u{1F441}";
+    b.addEventListener("click", ev => {
+      ev.preventDefault();
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      b.textContent = show ? "\u{1F648}" : "\u{1F441}";
+      b.setAttribute("aria-label", show ? "Parolni yashirish" : "Parolni ko'rsatish");
+      try { inp.focus({ preventScroll: true }); } catch (_) {}
+    });
+    w.appendChild(b);
+  });
+}
+try {
+  new MutationObserver(() => udEnhancePw()).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => udEnhancePw()); else udEnhancePw();
+} catch (_) {}
