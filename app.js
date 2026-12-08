@@ -6,6 +6,7 @@ const IMG_V = "?v=30";
 let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
+let STORE_WORKS = [];
 let USD_RATE = 0;
 let ACTIVE_PROMOS = [];
 let appliedPromo = null;
@@ -375,6 +376,15 @@ function renderHome(){
       ${featured.map((p, i) => cardHtml(p, i)).join("")}
     </div>` : ""}
 
+    ${STORE_WORKS.length ? `
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t">${lang==="ru"?"НАШИ РАБОТЫ":"BIZNING ISHLAR"}</div><div class="sec-cnt">${String(STORE_WORKS.length).padStart(2,"0")}</div></div>
+      <div class="sec-sub">${lang==="ru"?"Реальные объекты, выполненные для клиентов":"Mijozlarimiz uchun bajarilgan haqiqiy loyihalar"}</div>
+    </div>
+    <div class="works-strip">
+      ${STORE_WORKS.map(w => `<div class="work-c" onclick="openZoom('${esc(imgUrl(w.img))}')"><img src="${esc(imgUrl(w.img))}" loading="lazy" alt="${esc(w.title||"")}"><div class="work-cap">${w.title?`<b>${esc(w.title)}</b>`:""}${w.text?`<span>${esc(w.text)}</span>`:""}</div></div>`).join("")}
+    </div>` : ""}
+
     ${STORE_NEWS.length ? `
     <div class="sec">
       <div class="sec-h"><div class="sec-t">${lang==="ru"?"Новости и акции":"Yangiliklar"}</div></div>
@@ -558,6 +568,7 @@ function openSheet(id){
       <div class="sheet-nm">${esc(p.name)}</div>
       <div class="sheet-pr${isAsk?" ask":""}">${sheetPrHtml}</div>
       ${typeof p.stock_qty==="number"?`<div style="font-size:12px;margin-bottom:10px;font-weight:700;color:${p.stock_qty>5?"var(--muted-ok)":(p.stock_qty>0?"var(--accent2)":"var(--danger)")}">${p.stock_qty>0?`📦 ${lang==="ru"?"В наличии":"Omborda"}: ${p.stock_qty} ${t("units")[p.unit]||p.unit||"dona"}`:t("outOfStock")}</div>`:""}
+      ${isAsk ? `<button class="cmod-sub prq-btn" id="prqBtn" type="button" onclick="requestPrice('${esc(p.id)}')">${prqSent(p.id) ? "\u2705 So'rov yuborilgan \u00b7 sotuvchi javob beradi" : "\ud83d\udce9 Narxini so'rash (1 bosish)"}</button>` : ""}
       <button class="cmod-sub" type="button" style="width:100%;margin-bottom:12px;background:var(--accent-soft);border-color:var(--accent);color:var(--accent2)" onclick="closeSheet();openSellerChat('${esc(p.name)}')">💬 ${t("sellerAsk")}</button>
       <div class="specs">${p.specs.map(s=>`<div class="row"><span class="k">${esc(s[0])}</span><span class="v">${esc(s[1])}</span></div>`).join("")}</div>
       ${prodDesc(p)?`<div class="sheet-sec-t">${t("descLabel")}</div><p class="sheet-desc">${esc(prodDesc(p))}</p>`:""}
@@ -566,6 +577,21 @@ function openSheet(id){
   el("sheetFoot").innerHTML = renderSheetFoot(p,q);
   el("sheetOv").classList.add("on"); el("sheet").classList.add("on");
   syncBackButton();
+}
+function prqSent(pid){ try{ return Date.now() - (+localStorage.getItem("ud_prq_" + pid) || 0) < 6*3600e3; }catch(e){ return false; } }
+async function requestPrice(pid){
+  const p = prod(pid); if(!p) return;
+  const btn = el("prqBtn");
+  if(prqSent(pid)){ toast("\u2705 So'rovingiz yuborilgan \u2014 sotuvchi tez orada javob beradi"); return; }
+  if(!(tg && tg.initData)){ closeSheet(); openSellerChat(p.name); return; }
+  if(btn) btn.disabled = true;
+  try{
+    await callClientApi("/api/client/chat-send", { text: "\ud83d\udcb2 Narxini bilmoqchiman: " + p.name, product_name: p.name, price_request: true });
+    try{ localStorage.setItem("ud_prq_" + pid, String(Date.now())); }catch(e){}
+    hapticN("success");
+    if(btn){ btn.textContent = "\u2705 So'rov yuborildi \u00b7 sotuvchi javob beradi"; }
+    toast("\u2705 So'rovingiz sotuvchiga yuborildi");
+  }catch(e){ toast("\u274c " + e.message); if(btn) btn.disabled = false; }
 }
 function renderSheetFoot(p,q){
   const favOn = favs.includes(p.id);
@@ -603,7 +629,20 @@ function chQty(id,d){
   if(d>0 && p && typeof p.stock_qty==="number" && (cart[id]||0)+d > p.stock_qty){ toast(`⚠️ Omborda ${p.stock_qty} ta qolgan`); return; }
   cart[id]=(cart[id]||0)+d; if(cart[id]<=0) delete cart[id]; persistCart(); haptic("sel"); refreshAll();
 }
-function persistCart(){ store.set("cart",cart); updateBadge(); updateFloatCart(); }
+function persistCart(){ store.set("cart",cart); updateBadge(); updateFloatCart(); syncCartToServer(); }
+let _cartSyncT = null;
+function syncCartToServer(){
+  if(!(tg && tg.initData)) return;
+  clearTimeout(_cartSyncT);
+  _cartSyncT = setTimeout(async () => {
+    try{
+      const ids = Object.keys(cart).filter(id => cart[id] > 0 && prod(id));
+      const items = ids.map(id => ({ id, name: prod(id).name, qty: cart[id] }));
+      const tot = ids.length ? String(fmtTotals(calcCartTotals(ids))).replace(/<[^>]*>/g, "") : "";
+      await callClientApi("/api/client/cart-sync", { items, total_text: tot });
+    }catch(e){}
+  }, 2500);
+}
 function updateBadge(){ const n=cartCount(); const b=el("cartBdg"); b.hidden=n===0; b.textContent=n>99?"99+":n; }
 function updateFloatCart(){
   const fc = el("floatCart"); if(!fc) return;
@@ -728,6 +767,8 @@ function renderCalc(){
     ["plintus", "📐 Plintus / Molding"],
     ["panel", "🧱 3D Panel / Polibeton"],
     ["reyka", "🪵 Reyka (WPC/MDF)"],
+    ["termo", "🏠 Termopanel"],
+    ["lomboz", "🧱 Lomboz"],
     ["glue", "🧴 Kley / Podlojka"],
   ].map(([k, l]) => `<button class="calc-tab${calcMode===k?" on":""}" type="button" onclick="calcMode='${k}';renderCalc()">${l}</button>`).join("");
 
@@ -800,6 +841,37 @@ function renderCalc(){
         <div class="field"><label>Mahsulot tanlash (ixtiyoriy)</label><select id="cProdR">${calcProdOptionsHtml(["panel","polistirol","duro"])}</select></div>
         <button class="btn-primary" onclick="calcReyka()">${t("calcBtn")}</button>
         <div class="calc-res" id="resReyka"></div>
+      </div>`;
+  } else if(calcMode === "termo"){
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>🏠 Fasad termopanel hisobi</h3>
+        <div class="sub">Tashqi devor yuzasi bo'yicha termopanel (kv.m) va yelim sarfi</div>
+        <div class="field-row">
+          <div class="field"><label>Devor uzunligi (m)</label><input type="text" inputmode="decimal" id="tpW" placeholder="12"></div>
+          <div class="field"><label>Devor balandligi (m)</label><input type="text" inputmode="decimal" id="tpH" placeholder="6"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Oyna/eshik ayrish (m²)</label><input type="text" inputmode="decimal" id="tpDed" value="0"></div>
+          <div class="field"><label>${t("reserve")} (%)</label><input type="text" inputmode="decimal" id="tpRsv" value="7"></div>
+        </div>
+        <div class="field"><label>Termopanel turi</label><select id="cProdT">${calcProdOptionsHtml(["termopanel"])}</select></div>
+        <button class="btn-primary" onclick="calcTermo()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resTermo"></div>
+      </div>`;
+  } else if(calcMode === "lomboz"){
+    cardHtmlBlock = `
+      <div class="calc-card">
+        <h3>🧱 Polisterol lomboz hisobi</h3>
+        <div class="sub">1 qop: 5 sm — 2.5 m², 7 sm — 1.5 m², 10 sm — 1 m² ga yetadi</div>
+        <div class="field-row">
+          <div class="field"><label>Maydon (m²)</label><input type="text" inputmode="decimal" id="lzA" placeholder="40"></div>
+          <div class="field"><label>Qalinlik</label><select id="lzT"><option value="5">5 sm (2.5 m²/qop)</option><option value="7">7 sm (1.5 m²/qop)</option><option value="10">10 sm (1 m²/qop)</option></select></div>
+        </div>
+        <div class="field"><label>${t("reserve")} (%)</label><input type="text" inputmode="decimal" id="lzRsv" value="5"></div>
+        <div class="field"><label>Mahsulot</label><select id="cProdL">${calcProdOptionsHtml(["polibeton"])}</select></div>
+        <button class="btn-primary" onclick="calcLomboz()">${t("calcBtn")}</button>
+        <div class="calc-res" id="resLomboz"></div>
       </div>`;
   } else {
     cardHtmlBlock = `
@@ -875,6 +947,33 @@ function calcReyka(){
     unitLbl: `dona reyka (${rlen} sm)`,
     hintLines: [`Qatorlar: ${cols} ta`, `Jami uzunlik: ${(totalLen/100).toFixed(1)} m`, `🧴 Kley ≈ ${glueTubes} ta`],
     pid: el("cProdR")?.value || "", qty: need, catId: "panel", catBtnLbl: "Panellar va Reykalar →",
+  });
+}
+
+function calcTermo(){
+  const W=numVal("tpW"), H=numVal("tpH"), DED=Math.max(0,numVal("tpDed")||0), R=Math.max(0,numVal("tpRsv")||0);
+  if(!(W>0 && H>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
+  const area = Math.max(0.5, W*H - DED);
+  const need = Math.ceil(area*(1+R/100));
+  const glueBags = Math.max(1, Math.ceil(need/4));
+  haptic("light");
+  renderCalcResultBox("resTermo", {
+    bigVal: String(need), unitLbl: "kv.m termopanel",
+    hintLines: [`Sof yuza: ${area.toFixed(1)} m²`, `+${R}% zaxira`, `\ud83e\uddf4 Yelim \u2248 ${glueBags} qop`],
+    pid: el("cProdT")?.value || "", qty: need, catId: "termopanel", catBtnLbl: "Termopanellar \u2192",
+  });
+}
+
+function calcLomboz(){
+  const A=numVal("lzA"), T=numVal("lzT")||5, R=Math.max(0,numVal("lzRsv")||0);
+  if(!(A>0)){ haptic("rigid"); toast(t("calcNeedInputs")); return; }
+  const cover = T>=10 ? 1 : (T>=7 ? 1.5 : 2.5);
+  const need = Math.ceil(A*(1+R/100)/cover);
+  haptic("light");
+  renderCalcResultBox("resLomboz", {
+    bigVal: String(need), unitLbl: "qop lomboz",
+    hintLines: [`Maydon: ${A} m²`, `Qalinlik: ${T} sm`, `1 qop = ${cover} m²`, `+${R}% zaxira`],
+    pid: el("cProdL")?.value || "", qty: need, catId: "polibeton", catBtnLbl: "Lomboz \u2192",
   });
 }
 
@@ -1442,6 +1541,10 @@ function applyStoreExtra(extra){
     STORE_REVIEWS = extra.public_reviews;
     changed = true;
   }
+  if(Array.isArray(extra.works)){
+    STORE_WORKS = extra.works;
+    changed = true;
+  }
   if(Array.isArray(extra.active_promos)){
     ACTIVE_PROMOS = extra.active_promos;
   }
@@ -1829,6 +1932,7 @@ function applyLiveCatalogPayload(catData){
   }
   if(Array.isArray(catData.news)) STORE_NEWS = catData.news;
   if(Array.isArray(catData.public_reviews)) STORE_REVIEWS = catData.public_reviews;
+  if(Array.isArray(catData.works)) STORE_WORKS = catData.works;
   if(Array.isArray(catData.active_promos)) ACTIVE_PROMOS = catData.active_promos;
   return true;
 }
