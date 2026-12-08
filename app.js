@@ -3,7 +3,7 @@
 
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 const IMG_V = "?v=30";
-let STORE_API_URL = (new URLSearchParams(location.search).get("api") || "").replace(/\/+$/, "");
+let STORE_API_URL = (new URLSearchParams(location.search).get("api") || ((location.protocol === "https:" && !/(^|\.)github\.io$/i.test(location.hostname)) ? location.origin : "")).replace(/\/+$/, ""); /* self-hosted (own HTTPS origin): API is same-origin; github.io mirror keeps the store_extra.json api_url / ?api= behaviour */
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
 let STORE_WORKS = [];
@@ -2004,10 +2004,24 @@ function toggleLang(){
   go(curTab);
 }
 
+/* ═══════════ animated opening splash (CSS/SVG in index.html) ═══════════ */
+function udSplashEnd(){
+  const c = document.getElementById("udCurtain");
+  if(!c || c.classList.contains("out")) return;
+  c.classList.add("out");
+  let gone = false;
+  const rm = ()=>{ if(gone) return; gone = true; try{ c.remove(); }catch(_){} };
+  c.addEventListener("transitionend", e=>{ if(e.target===c) rm(); });
+  setTimeout(rm, 750);
+}
+
 /* ═══════════ init ═══════════ */
 function init(){
   try{ if(tg){ tg.ready(); tg.expand(); tg.enableClosingConfirmation&&tg.enableClosingConfirmation(); } }catch(e){}
-  setTimeout(()=>{ const c = el("udCurtain"); if(c) c.remove(); }, 950);
+  try{
+    const spent = Date.now() - (window.__udT0 || Date.now());
+    setTimeout(udSplashEnd, Math.max(2500 - spent, 350));
+  }catch(_){ setTimeout(udSplashEnd, 2500); }
   applyLangChrome();
   applyTheme();
   updateBadge();
