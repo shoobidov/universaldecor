@@ -7,6 +7,7 @@ let STORE_API_URL = (new URLSearchParams(location.search).get("api") || ((locati
 let STORE_NEWS = [];
 let STORE_REVIEWS = [];
 let STORE_WORKS = [];
+let STORE_PARTNERS = [];
 let USD_RATE = 0;
 let ACTIVE_PROMOS = [];
 let appliedPromo = null;
@@ -384,6 +385,8 @@ function renderHome(){
     <div class="works-strip">
       ${STORE_WORKS.map(w => `<div class="work-c" onclick="openZoom('${esc(imgUrl(w.img))}')"><img src="${esc(imgUrl(w.img))}" loading="lazy" alt="${esc(w.title||"")}"><div class="work-cap">${w.title?`<b>${esc(w.title)}</b>`:""}${w.text?`<span>${esc(w.text)}</span>`:""}</div></div>`).join("")}
     </div>` : ""}
+
+    ${partnersSectionHtml()}
 
     ${STORE_NEWS.length ? `
     <div class="sec">
@@ -1545,6 +1548,10 @@ function applyStoreExtra(extra){
     STORE_WORKS = extra.works;
     changed = true;
   }
+  if(Array.isArray(extra.partners)){
+    STORE_PARTNERS = extra.partners;
+    changed = true;
+  }
   if(Array.isArray(extra.active_promos)){
     ACTIVE_PROMOS = extra.active_promos;
   }
@@ -1933,6 +1940,7 @@ function applyLiveCatalogPayload(catData){
   if(Array.isArray(catData.news)) STORE_NEWS = catData.news;
   if(Array.isArray(catData.public_reviews)) STORE_REVIEWS = catData.public_reviews;
   if(Array.isArray(catData.works)) STORE_WORKS = catData.works;
+  if(Array.isArray(catData.partners)) STORE_PARTNERS = catData.partners;
   if(Array.isArray(catData.active_promos)) ACTIVE_PROMOS = catData.active_promos;
   return true;
 }
@@ -2074,3 +2082,63 @@ function init(){
   else if(h.startsWith("id=")){ const pid=h.slice(3); if(prod(pid)){ go("catalog"); setTimeout(()=>openSheet(pid),60); } }
 }
 document.addEventListener("DOMContentLoaded",init);
+
+
+/* ═══════════ BIZNING HAMKORLARIMIZ ═══════════ */
+const ptStars = n => { n = Math.max(0, Math.min(5, n | 0)); return "★".repeat(n) + "☆".repeat(5 - n); };
+function ptOpenLink(url){
+  if(!url) return;
+  try{
+    if(tg && /^https:\/\/t\.me\//i.test(url) && tg.openTelegramLink){ tg.openTelegramLink(url); return; }
+    if(tg && tg.openLink){ tg.openLink(url); return; }
+  }catch(e){}
+  window.open(url, "_blank", "noopener");
+}
+function ptLinksHtml(p, big){
+  const b = [];
+  if(p.site) b.push(`<button class="pt-link${big?" big":""}" type="button" onclick="event.stopPropagation();ptOpenLink('${esc(p.site)}')">🌐 ${lang==="ru"?"Сайт":"Sayt"}</button>`);
+  if(p.telegram) b.push(`<button class="pt-link${big?" big":""}" type="button" onclick="event.stopPropagation();ptOpenLink('${esc(p.telegram)}')">✈️ Telegram</button>`);
+  if(p.instagram) b.push(`<button class="pt-link${big?" big":""}" type="button" onclick="event.stopPropagation();ptOpenLink('${esc(p.instagram)}')">📸 Instagram</button>`);
+  return b.join("");
+}
+function partnersSectionHtml(){
+  if(!STORE_PARTNERS.length) return "";
+  return `
+    <div class="sec">
+      <div class="sec-h"><div class="sec-t">${lang==="ru"?"НАШИ ПАРТНЁРЫ":"BIZNING HAMKORLARIMIZ"}</div><div class="sec-cnt">${String(STORE_PARTNERS.length).padStart(2,"0")}</div></div>
+      <div class="sec-sub">${lang==="ru"?"Компании, которые выбрали Universal Decor":"Universal Decor bilan ishlagan kompaniyalar"}</div>
+    </div>
+    <div class="pt-strip">
+      ${STORE_PARTNERS.map(p => `<div class="pt-card" onclick="openPartner('${esc(p.id)}')">
+        <div class="pt-top">
+          ${p.logo ? `<img class="pt-logo" src="${esc(imgUrl(p.logo))}" alt="" loading="lazy">` : `<div class="pt-logo pt-ph">${esc((p.name||"?").trim().charAt(0).toUpperCase())}</div>`}
+          <div class="pt-hd"><b>${esc(p.name)}</b><span class="pt-stars">${ptStars(p.rating)}</span></div>
+        </div>
+        ${p.text ? `<div class="pt-txt">${esc(p.text)}</div>` : ""}
+        ${(p.photos||[]).length ? `<div class="pt-thumbs">${p.photos.slice(0,3).map(s=>`<img src="${esc(imgUrl(s))}" alt="" loading="lazy">`).join("")}</div>` : ""}
+        <div class="pt-links">${ptLinksHtml(p,false)}</div>
+      </div>`).join("")}
+    </div>`;
+}
+function openPartner(id){
+  const p = STORE_PARTNERS.find(x => x.id === id); if(!p) return;
+  let ov = el("ptOv");
+  if(!ov){
+    ov = document.createElement("div"); ov.id = "ptOv"; ov.className = "pt-ov";
+    ov.addEventListener("click", e => { if(e.target === ov) closePartner(); });
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = `<div class="pt-modal">
+    <button class="pt-x" type="button" onclick="closePartner()" aria-label="Yopish">✕</button>
+    <div class="pt-top big">
+      ${p.logo ? `<img class="pt-logo big" src="${esc(imgUrl(p.logo))}" alt="">` : `<div class="pt-logo big pt-ph">${esc((p.name||"?").trim().charAt(0).toUpperCase())}</div>`}
+      <div class="pt-hd"><b>${esc(p.name)}</b><span class="pt-stars big">${ptStars(p.rating)}</span></div>
+    </div>
+    ${p.text ? `<p class="pt-full">${esc(p.text)}</p>` : ""}
+    ${(p.photos||[]).length ? `<div class="pt-gal">${p.photos.map(s=>`<img src="${esc(imgUrl(s))}" alt="" onclick="openZoom(this.src)">`).join("")}</div>` : ""}
+    <div class="pt-links">${ptLinksHtml(p,true)}</div>
+  </div>`;
+  requestAnimationFrame(() => ov.classList.add("on"));
+  try{ haptic("light"); }catch(e){}
+}
+function closePartner(){ const ov = el("ptOv"); if(ov){ ov.classList.remove("on"); setTimeout(()=>{ if(!ov.classList.contains("on")) ov.innerHTML = ""; }, 260); } }
