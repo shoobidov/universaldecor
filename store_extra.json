@@ -69,36 +69,199 @@
   ],
   "edited_products": {
     "UD50_50": {
-      "stock": true
+      "stock": true,
+      "img": "img/card_UD50_50.jpg"
     },
     "FK101": {
       "price": 23000,
       "unit": "metr",
-      "stock": true
+      "stock": true,
+      "img": "img/card_FK101.jpg"
     },
     "FK102": {
       "price": 23000,
       "unit": "metr",
-      "stock": true
+      "stock": true,
+      "img": "img/card_FK102.jpg"
     },
     "FK104": {
       "price": 17000,
       "unit": "metr",
-      "stock": true
+      "stock": true,
+      "img": "img/card_FK104.jpg"
     },
     "FM201": {
       "price": 12000,
       "unit": "metr",
-      "stock": true
+      "stock": true,
+      "img": "img/card_FM201.jpg"
     },
     "FM204": {
       "price": 12000,
       "unit": "metr",
-      "stock": true
+      "stock": true,
+      "img": "img/card_FM204.jpg"
     },
     "UD80_65": {
       "stock": false,
-      "stock_qty": 0
+      "stock_qty": 0,
+      "img": "img/card_UD80_65.jpg"
+    },
+    "UD50_40": {
+      "img": "img/card_UD50_40.jpg"
+    },
+    "UD80_80": {
+      "img": "img/card_UD80_80.jpg"
+    },
+    "UD70_70": {
+      "img": "img/card_UD70_70.jpg"
+    },
+    "UD60_60": {
+      "img": "img/card_UD60_60.jpg"
+    },
+    "UD65_60": {
+      "img": "img/card_UD65_60.jpg"
+    },
+    "UD75_75": {
+      "img": "img/card_UD75_75.jpg"
+    },
+    "UD80_30": {
+      "img": "img/card_UD80_30.jpg"
+    },
+    "UD80_31": {
+      "img": "img/card_UD80_31.jpg"
+    },
+    "UD80_32": {
+      "img": "img/card_UD80_32.jpg"
+    },
+    "UD90_85": {
+      "img": "img/card_UD90_85.jpg"
+    },
+    "UD100_40": {
+      "img": "img/card_UD100_40.jpg"
+    },
+    "UD100_41": {
+      "img": "img/card_UD100_41.jpg"
+    },
+    "UD100_42": {
+      "img": "img/card_UD100_42.jpg"
+    },
+    "UD120_50": {
+      "img": "img/card_UD120_50.jpg"
+    },
+    "UD100_25": {
+      "img": "img/card_UD100_25.jpg"
+    },
+    "UD100_65": {
+      "img": "img/card_UD100_65.jpg"
+    },
+    "UD120_40": {
+      "img": "img/card_UD120_40.jpg"
+    },
+    "UD100_66": {
+      "img": "img/card_UD100_66.jpg"
+    },
+    "UD20_10": {
+      "img": "img/card_UD20_10.jpg"
+    },
+    "UD31_19": {
+      "img": "img/card_UD31_19.jpg"
+    },
+    "UD40_10": {
+      "img": "img/card_UD40_10.jpg"
+    },
+    "UD50_10": {
+      "img": "img/card_UD50_10.jpg"
+    },
+    "UD25_15": {
+      "img": "img/card_UD25_15.jpg"
+    },
+    "UD70_20": {
+      "img": "img/card_UD70_20.jpg"
+    },
+    "UD50_20": {
+      "img": "img/card_UD50_20.jpg"
+    },
+    "UD80_10": {
+      "img": "img/card_UD80_10.jpg"
+    },
+    "UD50_11": {
+      "img": "img/card_UD50_11.jpg"
+    },
+    "UD70_21": {
+      "img": "img/card_UD70_21.jpg"
+    },
+    "UD120_41": {
+      "img": "img/card_UD120_41.jpg"
+    },
+    "UD140_30": {
+      "img": "img/card_UD140_30.jpg"
+    },
+    "UD85_60": {
+      "img": "img/card_UD85_60.jpg"
+    },
+    "F_karniz": {
+      "img": "img/card_F_karniz.jpg"
+    },
+    "F_padak": {
+      "img": "img/card_F_padak.jpg"
+    },
+    "F_rells": {
+      "img": "img/card_F_rells.jpg"
+    },
+    "F_stop": {
+      "img": "img/card_F_stop.jpg"
+    },
+    "FK103": {
+      "img": "img/card_FK103.jpg"
+    },
+    "FM202": {
+      "img": "img/card_FM202.jpg"
+    },
+    "FM203": {
+      "img": "img/card_FM203.jpg"
+    },
+    "UDP120_40": {
+      "img": "img/card_UDP120_40.jpg"
+    },
+    "UDP100_40": {
+      "img": "img/card_UDP100_40.jpg"
+    },
+    "UDP70_20": {
+      "img": "img/card_UDP70_20.jpg"
+    },
+    "UDP50_20": {
+      "img": "img/card_UDP50_20.jpg"
+    },
+    "UDP80_20": {
+      "img": "img/card_UDP80_20.jpg"
+    },
+    "UDP60_20": {
+      "img": "img/card_UDP60_20.jpg"
+    },
+    "UDP40_20": {
+      "img": "img/card_UDP40_20.jpg"
+    },
+    "UDP40_15": {
+      "img": "img/card_UDP40_15.jpg"
+    },
+    "UDP80_15": {
+      "img": "img/card_UDP80_15.jpg"
+    },
+    "UDP100_15": {
+      "img": "img/card_UDP100_15.jpg"
+    },
+    "UDP250A": {
+      "img": "img/card_UDP250A.jpg"
+    },
+    "UDP250B": {
+      "img": "img/card_UDP250B.jpg"
+    },
+    "UDP250C": {
+      "img": "img/card_UDP250C.jpg"
+    },
+    "UDP250D": {
+      "img": "img/card_UDP250D.jpg"
     }
   },
   "deleted_ids": [],
