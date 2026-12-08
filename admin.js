@@ -80,7 +80,7 @@ async function loadMyPerms() {
     if (adminInfo) adminInfo.srole = mySrole;
     renderRoleNav();
     const sub = el("hdrSub");
-    if (sub && adminInfo) sub.textContent = `${ROLE_ICONS[mySrole] || "👤"} ${ROLE_LABELS[mySrole] || "Hodim"} · ${adminInfo.full_name || adminInfo.username}`;
+    if (sub && adminInfo) udSetHdrSub(ROLE_ICONS[mySrole] || "👤", ROLE_LABELS[mySrole] || "Hodim", adminInfo.full_name || adminInfo.username);
     if (!navAllowed(curTab)) goTab(firstAllowedTab());
   } catch (_) {}
 }
@@ -98,9 +98,275 @@ const STATUS_META = {
   cancelled: ["❌ Bekor", "b-err"],
 };
 
+/* ═══ v40 · Ikonkalar: emoji "stikerlar" o'rniga chiziqli SVG + tungi rejim ═══
+   Emoji matnlar runtime'da almashtiriladi (MutationObserver). Foydalanuvchi matnlari
+   (chat, mijoz ismi, mahsulot nomi, sharh, yangilik matni...) [data-raw] ichida — tegilmaydi. */
+const UD_IC = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  hourglass: '<path d="M6 2.5h12M6 21.5h12M7.5 2.5v3.7a2 2 0 0 0 .6 1.4L12 11.5l3.9-3.9a2 2 0 0 0 .6-1.4V2.5M7.5 21.5v-3.7a2 2 0 0 1 .6-1.4l3.9-3.9 3.9 3.9a2 2 0 0 1 .6 1.4v3.7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+  dot: '<circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5v1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-.5A5 5 0 0 1 7.5 14.5h3a5 5 0 0 1 5 5v.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.7a5 5 0 0 1 3 4.6v.7"/>',
+  "user-check": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-.5A5 5 0 0 1 7.5 14.5h3a5 5 0 0 1 5 5v.5M15.5 10.5l2 2 4-4"/>',
+  heart: '<path d="M19.5 13.6C21 12 22 10.6 22 8.6A5 5 0 0 0 17 3.6c-1.9 0-3.2.7-5 2.5-1.8-1.8-3.1-2.5-5-2.5a5 5 0 0 0-5 5c0 2 1 3.4 2.5 5L12 21z"/>',
+  package: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8M7.5 5.5l9 5"/>',
+  truck: '<path d="M14 17V6H2v11h2.5M9.5 17h5M19.5 17H22v-4.5L18.5 9H14"/><circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/>',
+  car: '<path d="M5 10.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3l1.6 4.2"/><rect x="3" y="10.5" width="18" height="7" rx="2"/><path d="M7 14h.01M17 14h.01M6 17.5V20M18 17.5V20"/>',
+  trash: '<path d="M3.5 6h17M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6M18.5 6l-.8 13.1a2 2 0 0 1-2 1.9H8.3a2 2 0 0 1-2-1.9L5.5 6M10 10.5v6M14 10.5v6"/>',
+  card: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17.5 5.5l3 3M14.5 8.5l2 2"/>',
+  message: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2.5 21.5z"/>',
+  star: '<path d="M12 3l2.47 6.2 6.66.43-5.14 4.27 1.65 6.47L12 16.8l-5.64 3.57 1.65-6.47-5.14-4.27 6.66-.43z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  camera: '<path d="M14.5 4h-5L7.5 7H4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h15a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
+  megaphone: '<path d="M3 10v4l14 5.5v-15zM7 15.4v.9a2.7 2.7 0 0 0 5.4 0v-.5M20.5 9.5v5"/>',
+  wallet: '<path d="M18 7V5a1.5 1.5 0 0 0-1.5-1.5H5A2 2 0 0 0 3 5.5v13A2 2 0 0 0 5 20.5h14a2 2 0 0 0 2-2v-9A2 2 0 0 0 19 7.5H5A2 2 0 0 1 3 5.5"/><path d="M16.5 14h.01"/>',
+  banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  dollar: '<path d="M12 2.5v19M16.5 6H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H6.5"/>',
+  crown: '<path d="m3 7.5 4.5 4L12 5l4.5 6.5 4.5-4-2 9.5H5z"/><path d="M5 20.5h14"/>',
+  flag: '<path d="M5 21.5V4M5 15s1.2-1 4-1 4.5 2 7 2 3-.7 3-.7V4.3s-.8.7-3 .7-4.5-2-7-2-4 1-4 1"/>',
+  chart: '<path d="M3.5 3.5v15a2 2 0 0 0 2 2h15M8.5 16.5v-4M13 16.5V8M17.5 16.5v-6"/>',
+  "trend-up": '<path d="m21.5 7-8 8-5-5-6 6"/><path d="M15.5 7h6v6"/>',
+  "trend-down": '<path d="m21.5 17-8-8-5 5-6-6"/><path d="M15.5 17h6v-6"/>',
+  calendar: '<rect x="3.5" y="4.5" width="17" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3.5 10h17"/>',
+  clipboard: '<rect x="8.5" y="2.5" width="7" height="4" rx="1"/><path d="M15.5 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2M9 12h6M9 16h4"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  download: '<path d="M20.5 15v3.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V15M7.5 10.5l4.5 4.5 4.5-4.5M12 15V3.5"/>',
+  upload: '<path d="M20.5 15v3.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V15M16.5 8 12 3.5 7.5 8M12 3.5V15"/>',
+  mail: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m3 6.5 9 6.5 9-6.5"/>',
+  eraser: '<path d="m7 21-4.3-4.3a1.5 1.5 0 0 1 0-2.1L13.6 3.7a1.5 1.5 0 0 1 2.1 0l4.6 4.6a1.5 1.5 0 0 1 0 2.1L11 21zM21 21H7M8.5 9.5l6 6"/>',
+  receipt: '<path d="M5 2.5h14v19l-2.3-1.4-2.4 1.4-2.3-1.4-2.3 1.4-2.4-1.4L5 21.5z"/><path d="M9 7.5h6M9 11.5h6M9 15.5h3.5"/>',
+  sparkle: '<path d="M12 3.5l1.7 5a2 2 0 0 0 1.3 1.3l5 1.7-5 1.7a2 2 0 0 0-1.3 1.3l-1.7 5-1.7-5A2 2 0 0 0 9 13.2L4 11.5l5-1.7a2 2 0 0 0 1.3-1.3z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  "eye-off": '<path d="M10.6 5.1Q11.3 5 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.4 3.3M6.7 6.7C3.7 8.6 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.3-1.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>',
+  phone: '<path d="M5 3h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 5.1 5.1l1.4-2.3 4.5 1.8V17a2 2 0 0 1-2 2A15 15 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  briefcase: '<rect x="2.5" y="7" width="19" height="13.5" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2.5 13h19"/>',
+  pin: '<path d="M19.5 10c0 5-7.5 11.5-7.5 11.5S4.5 15 4.5 10a7.5 7.5 0 0 1 15 0z"/><circle cx="12" cy="10" r="2.8"/>',
+  landmark: '<path d="M3 21h18M5 18h14M6.5 18v-7M10.2 18v-7M13.8 18v-7M17.5 18v-7M12 3l8 5H4z"/>',
+  pen: '<path d="M12 20.5h8.5M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  flask: '<path d="M9 3h6M10 3v6.2L4.6 18.5A1.7 1.7 0 0 0 6.1 21h11.8a1.7 1.7 0 0 0 1.5-2.5L14 9.2V3M7.3 15h9.4"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  pencil: '<path d="M16.5 3.5a2.5 2.5 0 0 1 3.5 3.5L7.5 19.5 3 21l1.5-4.5z"/><path d="m14.5 5.5 4 4"/>',
+  file: '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h4.5"/>',
+  send: '<path d="M21.5 2.5 10.5 13.5M21.5 2.5l-7 19-4-8-8-4z"/>',
+  droplet: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+  ticket: '<path d="M2.5 9a3 3 0 0 0 0 6v2a2 2 0 0 0 2 2h15a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2h-15a2 2 0 0 0-2 2z"/><path d="M13.5 5v2M13.5 11v2M13.5 17v2"/>',
+  shield: '<path d="M12 21.5s8-3.5 8-10V5l-8-3-8 3v6.5c0 6.5 8 10 8 10z"/>',
+  unlock: '<rect x="3.5" y="11" width="17" height="10.5" rx="2"/><path d="M7.5 11V7a4.5 4.5 0 0 1 8.8-1.3"/>',
+  lock: '<rect x="3.5" y="11" width="17" height="10.5" rx="2"/><path d="M7.5 11V7a4.5 4.5 0 0 1 9 0v4"/>',
+  cart: '<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2.5 3h2.6l2.4 11.2a2 2 0 0 0 2 1.6h8a2 2 0 0 0 2-1.5L21 7H6"/>',
+  gear: '<path d="M18.74 9.46 21.41 10.09V13.91L18.74 14.54 18.56 14.97 20 17.3 17.3 20 14.97 18.56 14.54 18.74 13.91 21.41H10.09L9.46 18.74 9.03 18.56 6.7 20 4 17.3 5.44 14.97 5.26 14.54 2.59 13.91V10.09L5.26 9.46 5.44 9.03 4 6.7 6.7 4 9.03 5.44 9.46 5.26 10.09 2.59H13.91L14.54 5.26 14.97 5.44 17.3 4 20 6.7 18.56 9.03z"/><circle cx="12" cy="12" r="3"/>',
+  calculator: '<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M8 6.5h8M8 11h.01M12 11h.01M16 11h.01M8 14.5h.01M12 14.5h.01M16 14.5h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+  newspaper: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h5v4H7zM15 8.5h2M15 11.5h2M7 16h10"/>',
+  tag: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/>',
+  store: '<path d="M4 4h16l1 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 11.5V20h14v-8.5M10 20v-5h4v5"/>',
+  hash: '<path d="M4.5 9h15M4.5 15h15M10 3.5 8 20.5M16 3.5l-2 17"/>',
+  idcard: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16a3 3 0 0 1 6 0M14.5 10h4M14.5 14h3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  award: '<circle cx="12" cy="8.5" r="5.5"/><path d="M8.5 13 7.5 21.5l4.5-2.7 4.5 2.7-1-8.5"/>',
+  bell: '<path d="M6 8.5a6 6 0 0 1 12 0c0 6.5 2.5 8.5 2.5 8.5h-17S6 15 6 8.5"/><path d="M10.3 20.5a1.9 1.9 0 0 0 3.4 0"/>',
+  "bell-off": '<path d="M8.7 3.4A6 6 0 0 1 18 8.5c0 2 .3 3.6.7 4.8M17 17H3.5S6 15 6 8.5c0-.7.1-1.3.3-1.9M10.3 20.5a1.9 1.9 0 0 0 3.4 0M3 3l18 18"/>',
+  ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+  bricks: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 9.2h18M3 14.8h18M12 3.5v5.7M7.5 9.2v5.6M16.5 9.2v5.6M12 14.8v5.7"/>',
+  slats: '<rect x="4" y="3" width="3.2" height="18" rx="1"/><rect x="10.4" y="3" width="3.2" height="18" rx="1"/><rect x="16.8" y="3" width="3.2" height="18" rx="1"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-7.5H7V21M7 3v4.5h7.5"/>',
+  bag: '<path d="M6 2.5 3.5 6v13.5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V6L18 2.5z"/><path d="M3.5 6h17M16 10a4 4 0 0 1-8 0"/>',
+  book: '<path d="M2.5 4.5h6a3.5 3.5 0 0 1 3.5 3.5v12.5a2.5 2.5 0 0 0-2.5-2.5h-7zM21.5 4.5h-6A3.5 3.5 0 0 0 12 8v12.5a2.5 2.5 0 0 1 2.5-2.5h7z"/>',
+  refresh: '<path d="M20.5 12a8.5 8.5 0 0 0-14.8-5.7L3.5 8.5M3.5 3.5v5h5M3.5 12a8.5 8.5 0 0 0 14.8 5.7l2.2-2.2M20.5 20.5v-5h-5"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
+  map: '<path d="M9 3.5 3 6v14.5l6-2.5 6 2.5 6-2.5V3.5L15 6z"/><path d="M9 3.5V18M15 6v14.5"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  rotate: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5"/>',
+  "arrow-left": '<path d="M19 12H5M11.5 18.5 5 12l6.5-6.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-5M12 7.8h.01"/>',
+  moon: '<path d="M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.6 6.6 0 0 0 9.9 9.9z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  "circle-check": '<circle cx="12" cy="12" r="9"/><path d="m8.3 12.2 2.5 2.5 4.9-5.2"/>',
+  "circle-x": '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+};
+/* emoji -> [ikonka, holat rangi]. Ro'yxatda yo'q emoji shunchaki olib tashlanadi. */
+const UD_EMO = {
+  "✅": ["check", "ok"], "✔": ["check", "ok"], "☑": ["check", "ok"], "❌": ["x", "err"], "❎": ["x", "err"], "✖": ["x"],
+  "⚠": ["alert", "warn"], "⏳": ["hourglass", "warn"], "⌛": ["hourglass", "warn"], "⏰": ["clock"], "⏱": ["clock"], "🕒": ["clock"],
+  "⛔": ["ban", "err"], "🚫": ["ban", "err"], "🟢": ["dot", "ok"], "🔴": ["dot", "err"], "🟡": ["dot", "warn"], "🟠": ["dot", "warn"],
+  "🔵": ["dot", "info"], "⚪": ["dot"], "⚫": ["dot"], "ℹ": ["info", "info"],
+  "👤": ["user"], "👨": ["user"], "👩": ["user"], "🧑": ["user"], "👥": ["users"], "🙋": ["user-check"], "🙏": ["heart"], "❤": ["heart"],
+  "📦": ["package"], "🚚": ["truck"], "🚛": ["truck"], "🚕": ["car"], "🚗": ["car"], "🚙": ["car"], "🗑": ["trash"], "💳": ["card"],
+  "↩": ["undo"], "🔑": ["key"], "🗝": ["key"], "💬": ["message"], "🗨": ["message"], "⭐": ["star", "gold"], "🌟": ["star", "gold"],
+  "➕": ["plus"], "➖": ["minus"], "📸": ["camera"], "📷": ["camera"], "📣": ["megaphone"], "📢": ["megaphone"], "💰": ["banknote"],
+  "💵": ["banknote"], "💸": ["banknote"], "💲": ["dollar"], "👑": ["crown"], "🏁": ["flag"], "🚩": ["flag"], "📊": ["chart"],
+  "📈": ["trend-up"], "📉": ["trend-down"], "📅": ["calendar"], "📆": ["calendar"], "🗓": ["calendar"], "📋": ["clipboard"],
+  "🖼": ["image"], "📥": ["download"], "📤": ["upload"], "📩": ["mail"], "📨": ["mail"], "✉": ["mail"], "📧": ["mail"],
+  "🧹": ["eraser"], "🧾": ["receipt"], "🆕": ["sparkle"], "✨": ["sparkle"], "👁": ["eye"], "👀": ["eye"], "📞": ["phone"],
+  "☎": ["phone"], "📱": ["phone"], "🤝": ["briefcase"], "💼": ["briefcase"], "📍": ["pin"], "📌": ["pin"], "🏛": ["landmark"],
+  "📝": ["pen"], "🧪": ["flask"], "🧭": ["compass"], "🗂": ["folder"], "📁": ["folder"], "📂": ["folder"], "✏": ["pencil"],
+  "🖊": ["pencil"], "📄": ["file"], "📃": ["file"], "🚀": ["send"], "✈": ["send"], "➤": ["send"], "🧴": ["droplet"],
+  "🎟": ["ticket"], "🎫": ["ticket"], "🎭": ["shield"], "🛡": ["shield"], "🔓": ["unlock"], "🔒": ["lock"], "🔐": ["lock"],
+  "🛒": ["cart"], "⚙": ["gear"], "🛠": ["gear"], "🧮": ["calculator"], "📰": ["newspaper"], "🏷": ["tag"], "🔍": ["search"],
+  "🔎": ["search"], "🏪": ["store"], "🏬": ["store"], "🧵": ["hash"], "🆔": ["idcard"], "🌐": ["globe"], "🎬": ["play"],
+  "▶": ["play"], "🏆": ["award"], "🥇": ["award"], "🔔": ["bell"], "🔕": ["bell-off"], "📐": ["ruler"], "📏": ["ruler"],
+  "🧱": ["bricks"], "🪵": ["slats"], "💾": ["save"], "🛍": ["bag"], "📖": ["book"], "📚": ["book"], "🔄": ["refresh"],
+  "🔁": ["refresh"], "🎨": ["smile"], "🗺": ["map"], "▸": ["chevron"], "↺": ["rotate"], "←": ["arrow-left"],
+};
+const UD_KEEP = new Set(["©", "®", "™", "★", "☆"]);
+let UD_EMO_SRC, UD_EMO_FL = "gu";
+try {
+  UD_EMO_SRC = "\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}[\\uFE0E\\uFE0F]?\\p{Emoji_Modifier}?(?:\\u200D\\p{Extended_Pictographic}[\\uFE0E\\uFE0F]?\\p{Emoji_Modifier}?)*[\\u{E0020}-\\u{E007F}]*|[\\u27A4\\u25B8\\u21BA\\u2190\\uFE0E\\uFE0F]";
+  new RegExp(UD_EMO_SRC, UD_EMO_FL);
+} catch (_) { /* eski WebView: \p{...} yo'q */
+  UD_EMO_FL = "g";
+  UD_EMO_SRC = "(?:[\\u2194-\\u2199\\u21A9\\u21AA\\u2300-\\u23FF\\u2600-\\u2604\\u2607-\\u27BF\\u2B00-\\u2BFF]|[\\uD83C-\\uD83E][\\uDC00-\\uDFFF])[\\uFE0E\\uFE0F]?(?:\\uD83C[\\uDFFB-\\uDFFF])?(?:\\u200D(?:[\\u2600-\\u27BF]|[\\uD83C-\\uD83E][\\uDC00-\\uDFFF])[\\uFE0E\\uFE0F]?)*|[\\u25B8\\u21BA\\u2190\\uFE0E\\uFE0F]";
+}
+const UD_EMO_RE = new RegExp(UD_EMO_SRC, UD_EMO_FL);
+const UD_EMO_T = new RegExp(UD_EMO_SRC, UD_EMO_FL.replace("g", ""));
+const UD_LEAD_RE = new RegExp("^\\s*(?:(?:" + UD_EMO_SRC + ")\\s*)+", UD_EMO_FL.replace("g", ""));
+const udIcoSvg = (name, st) => `<svg class="ui-i ui-${name}${st ? " s-" + st : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${UD_IC[name] || ""}</svg>`;
+const _udTpl = {};
+function udIcoNode(name, st) {
+  const k = name + "|" + (st || "");
+  if (!_udTpl[k]) { const d = document.createElement("div"); d.innerHTML = udIcoSvg(name, st); _udTpl[k] = d.firstChild; }
+  return _udTpl[k].cloneNode(true);
+}
+function udEmoInfo(tok) {
+  const k = tok.replace(/[︎️]/g, "");
+  if (!k) return null;
+  return UD_EMO[k] || UD_EMO[String.fromCodePoint(k.codePointAt(0))] || null;
+}
+const udStripEmo = s => String(s).replace(UD_EMO_RE, t => (UD_KEEP.has(t) ? t : "")).replace(/[ \t]{2,}/g, " ").trim();
+const UD_RAW_SEL = "[data-raw],svg,textarea,script,style,code,pre,[contenteditable]";
+function udFixText(tn) {
+  const s = tn.nodeValue;
+  if (!s || !UD_EMO_T.test(s)) return;
+  const p = tn.parentNode;
+  if (!p || p.nodeType !== 1 || p.closest(UD_RAW_SEL)) return;
+  const tag = p.nodeName;
+  if (tag === "OPTION" || tag === "OPTGROUP" || tag === "TITLE") {
+    if (tag === "OPTION" && !p.hasAttribute("value")) p.setAttribute("value", p.value); // select.value o'zgarmasin
+    const ns = udStripEmo(s);
+    if (ns !== s) tn.nodeValue = ns;
+    return;
+  }
+  const out = []; let buf = "", i = 0, m, changed = false;
+  UD_EMO_RE.lastIndex = 0;
+  while ((m = UD_EMO_RE.exec(s))) {
+    const tok = m[0];
+    buf += s.slice(i, m.index); i = m.index + tok.length;
+    if (UD_KEEP.has(tok)) { buf += tok; continue; }
+    changed = true;
+    const info = udEmoInfo(tok);
+    if (info) { if (buf) out.push(buf); buf = ""; out.push(info); }
+    else if (!buf && !out.length || /\s$/.test(buf)) { while (s[i] === " ") i++; } // olib tashlangan emojidan keyingi bo'sh joy
+  }
+  if (!changed) return;
+  buf += s.slice(i);
+  if (buf) out.push(buf);
+  const frag = document.createDocumentFragment();
+  for (const o of out) frag.appendChild(typeof o === "string" ? document.createTextNode(o) : udIcoNode(o[0], o[1]));
+  p.replaceChild(frag, tn);
+}
+const UD_ATTRS = ["placeholder", "title", "aria-label"];
+function udFixAttrs(n) {
+  for (const a of UD_ATTRS) {
+    const v = n.getAttribute(a);
+    if (v && UD_EMO_T.test(v) && !n.closest("[data-raw]")) n.setAttribute(a, udStripEmo(v));
+  }
+}
+function udScan(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { udFixText(root); return; }
+  if (root.nodeType !== 1) return;
+  if (UD_EMO_T.test(root.textContent || "")) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) list.push(w.currentNode);
+    list.forEach(udFixText);
+  }
+  udFixAttrs(root);
+  if (root.firstElementChild) root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(udFixAttrs);
+}
+let udIconMO = null;
+try {
+  udScan(document.body);
+  udIconMO = new MutationObserver(recs => {
+    for (const r of recs) {
+      if (r.type === "characterData") { if (r.target.isConnected) udFixText(r.target); }
+      else for (const n of r.addedNodes) if (n.isConnected) udScan(n);
+    }
+    udIconMO.takeRecords(); // o'zimiz qo'ygan SVG'lar qayta ishlanmasin
+  });
+  udIconMO.observe(document.body, { childList: true, subtree: true, characterData: true });
+} catch (_) {}
+function udSetHdrSub(icon, label, name) {
+  const sub = el("hdrSub");
+  if (sub) sub.innerHTML = `${icon} ${esc(label)} · <span data-raw>${esc(name)}</span>`;
+}
+
+/* ─── Tungi rejim (to'q ko'k): localStorage ud_admin_theme = "dark" | "light" ─── */
+const udInTg = () => Boolean(tg && (tg.initData || (tg.platform && tg.platform !== "unknown")));
+function udThemeWanted() {
+  let s = null;
+  try { s = localStorage.getItem("ud_admin_theme"); } catch (_) {}
+  if (s === "dark" || s === "light") return s === "dark";
+  if (udInTg()) return tg.colorScheme === "dark";
+  try { return window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (_) { return false; }
+}
+function udApplyTheme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  const b = el("themeBtn");
+  if (b) {
+    const lbl = dark ? "Kunduzgi rejim" : "Tungi rejim";
+    b.innerHTML = udIcoSvg(dark ? "sun" : "moon");
+    b.setAttribute("aria-label", lbl); b.setAttribute("title", lbl); b.setAttribute("aria-pressed", dark ? "true" : "false");
+  }
+  const mt = document.querySelector('meta[name="theme-color"]');
+  if (mt) mt.setAttribute("content", dark ? "#06182B" : "#0B253E");
+  if (tg) {
+    try {
+      if (tg.isVersionAtLeast && tg.isVersionAtLeast("6.1")) {
+        tg.setHeaderColor(dark ? "#06182B" : "#0B253E");
+        tg.setBackgroundColor(dark ? "#091524" : "#F6F2EA");
+      }
+      if (tg.setBottomBarColor && tg.isVersionAtLeast && tg.isVersionAtLeast("7.10")) tg.setBottomBarColor(dark ? "#102136" : "#FFFFFF");
+    } catch (_) {}
+  }
+}
+function udToggleTheme() {
+  const dark = !document.documentElement.classList.contains("dark");
+  try { localStorage.setItem("ud_admin_theme", dark ? "dark" : "light"); } catch (_) {}
+  udApplyTheme(dark);
+}
+function udThemeAutoSync() {
+  let s = null;
+  try { s = localStorage.getItem("ud_admin_theme"); } catch (_) {}
+  if (s !== "dark" && s !== "light") udApplyTheme(udThemeWanted());
+}
+try { if (tg && tg.onEvent) tg.onEvent("themeChanged", udThemeAutoSync); } catch (_) {}
+try {
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  const fn = () => { if (!udInTg()) udThemeAutoSync(); };
+  if (mq.addEventListener) mq.addEventListener("change", fn); else if (mq.addListener) mq.addListener(fn);
+} catch (_) {}
+
+const UD_TOAST_IC = { "✅": ["circle-check", "ok"], "❌": ["circle-x", "err"], "⚠": ["alert", "warn"], "⏳": ["hourglass", "warn"], "⛔": ["ban", "err"], "🚫": ["ban", "err"] };
 function toast(msg) {
   const t = el("toast");
-  t.textContent = msg;
+  let s = String(msg ?? ""), ic = null;
+  const lead = s.match(UD_LEAD_RE);
+  if (lead) {
+    UD_EMO_RE.lastIndex = 0;
+    const first = (UD_EMO_RE.exec(lead[0]) || [""])[0];
+    ic = UD_TOAST_IC[first.replace(/[\uFE0E\uFE0F]/g, "")] || udEmoInfo(first);
+    s = s.slice(lead[0].length);
+  }
+  t.innerHTML = (ic ? udIcoSvg(ic[0], ic[1] || "gold") : "") + `<span>${esc(s)}</span>`;
   t.classList.add("on");
   clearTimeout(t._t);
   t._t = setTimeout(() => t.classList.remove("on"), 2500);
@@ -248,7 +514,7 @@ function renderLogin(err = "", suggestedUser = "", loginRole = "owner") {
         <div class="field"><label>Login</label><input id="lUser" value="${esc(suggestedUser)}" autocomplete="username" placeholder="Loginingiz"></div>
         <div class="field"><label>Parol</label><input id="lPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
         <button class="btn" id="loginBtn" onclick="doLogin()">Kirish</button>
-        ${loginRole === "owner" ? `<button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--gold);width:100%" onclick="renderSetup(true,'${esc(suggestedUser)}')">🔑 Parolni unutdingizmi?</button>` : ""}
+        ${loginRole === "owner" ? `<button class="btn-sm" style="margin-top:10px;background:transparent;color:var(--gold-t);width:100%" onclick="renderSetup(true,'${esc(suggestedUser)}')">🔑 Parolni unutdingizmi?</button>` : ""}
         <div class="err-txt" id="lErr">${esc(err)}</div>
       </div>
     </div>`;
@@ -330,9 +596,9 @@ function enterPanel() {
   el("logoutBtn").style.display = "block";
   el("refreshBtn").style.display = "block";
   const uName = adminInfo ? (adminInfo.full_name || adminInfo.username) : "Admin";
-  el("hdrSub").textContent = isDriver()
-    ? `🚚 Haydovchi · ${uName}${adminInfo.car ? " (" + adminInfo.car + ")" : ""}`
-    : (isOwner() ? `👑 Bosh Admin · ${uName}` : `${ROLE_ICONS[myRoleKey()] || "👤"} ${ROLE_LABELS[myRoleKey()] || "Hodim"} · ${uName}`);
+  if (isDriver()) udSetHdrSub("🚚", "Haydovchi", uName + (adminInfo.car ? " (" + adminInfo.car + ")" : ""));
+  else if (isOwner()) udSetHdrSub("👑", "Bosh Admin", uName);
+  else udSetHdrSub(ROLE_ICONS[myRoleKey()] || "👤", ROLE_LABELS[myRoleKey()] || "Hodim", uName);
   if (isDriver()) curTab = "driver";
   else if (!isOwner() && (curTab === "depts" || curTab === "stats")) curTab = "orders";
   if (!window._udAutoTimer) window._udAutoTimer = setInterval(silentAutoRefresh, 10000);
@@ -488,8 +754,8 @@ async function loadStats() {
     const revHtml = revOrders.map(o => `
       <div class="row" style="align-items:flex-start">
         <div style="flex:1;min-width:0">
-          <div style="font-size:12.5px;font-weight:700">${"⭐".repeat(Math.max(1, o.client_rating || 5))} №${esc(o.order_id)} · ${esc(o.customer_name)}</div>
-          <div style="font-size:12px;color:var(--fg-m);margin:2px 0">"${esc(o.client_feedback || "Fikr yozilmagan")}"</div>
+          <div style="font-size:12.5px;font-weight:700">${"⭐".repeat(Math.max(1, o.client_rating || 5))} №${esc(o.order_id)} · <span data-raw>${esc(o.customer_name)}</span></div>
+          <div style="font-size:12px;color:var(--fg-m);margin:2px 0" data-raw>"${esc(o.client_feedback || "Fikr yozilmagan")}"</div>
           <div style="font-size:10px;color:var(--fg-m)">${o.handled_by ? "Mas'ul: @" + esc(o.handled_by) + " · " : ""}${esc(o.client_confirmed_at || o.created_at)}</div>
         </div>
         <button class="btn-sm ${o.review_published ? "btn-ok" : "btn-gold"}" onclick="toggleReviewPublish('${esc(o.order_id)}',${!o.review_published})">${o.review_published ? "📢 Do'konda" : "Chop etish"}</button>
@@ -497,8 +763,8 @@ async function loadStats() {
     const newsHtml = cache.news.map(n => `
       <div class="row" style="align-items:flex-start">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:13px">✨ ${esc(n.title)}</div>
-          <div style="font-size:12px;color:var(--fg-m)">${esc(n.body)}</div>
+          <div style="font-weight:700;font-size:13px">✨ <span data-raw>${esc(n.title)}</span></div>
+          <div style="font-size:12px;color:var(--fg-m)" data-raw>${esc(n.body)}</div>
           <div style="font-size:10px;color:var(--fg-m);margin-top:2px">📅 ${esc(n.created_at)} · 📢 ${n.sent_count || 0} mijoz</div>
         </div>
         <button class="btn-sm btn-err" onclick="delNews(${n.id})">🗑</button>
@@ -526,7 +792,7 @@ async function loadStats() {
   ].map(([k, l]) => `<button class="chip${statPeriod === k ? " on" : ""}" onclick="setStatPeriod('${k}')">${l}</button>`).join("");
 
   const catOpts = `<option value="all"${statCat === "all" ? " selected" : ""}>🗂 Barcha kategoriyalar</option>` +
-    (cache.categories || []).map(c => `<option value="${esc(c.id)}"${statCat === c.id ? " selected" : ""}>${esc(c.em || "")} ${esc(c.name)}</option>`).join("");
+    (cache.categories || []).map(c => `<option value="${esc(c.id)}"${statCat === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("");
 
   const customRow = statPeriod === "custom" ? `
     <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px;align-items:end">
@@ -536,14 +802,14 @@ async function loadStats() {
     </div>` : "";
 
   const slices = (an.cat_breakdown && an.cat_breakdown.length && statCat === "all")
-    ? an.cat_breakdown.map(c => ({ label: `${c.em || "📦"} ${c.name}`, pct: c.pct, sub: `${c.count} ta · ${fmtSum(c.equiv_uzs)}` }))
+    ? an.cat_breakdown.map(c => ({ label: c.name, raw: 1, pct: c.pct, sub: `${c.count} ta · ${fmtSum(c.equiv_uzs)}` }))
     : (an.status_breakdown || []).filter(x => x.count > 0).map(st => ({ label: st.label, pct: st.pct, sub: `${st.count} ta (${st.pct}%)` }));
 
   const donutHtml = buildDonutSvg(slices, gTxt, `${an.orders_count || 0} zakaz`, gCls);
   const legHtml = slices.length
     ? slices.map((sl, i) => `
       <div class="leg-row">
-        <div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="leg-dot" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sl.label)}</span></div>
+        <div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="leg-dot" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span><span${sl.raw ? " data-raw" : ""} style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sl.label)}</span></div>
         <div style="text-align:right;white-space:nowrap"><b>${sl.pct}%</b> <span style="font-size:10px;color:var(--fg-m)">${esc(sl.sub)}</span></div>
       </div>`).join("")
     : `<div style="font-size:12px;color:var(--fg-m)">Tanlangan davrda zakazlar topilmadi</div>`;
@@ -560,7 +826,7 @@ async function loadStats() {
 
   const topHtml = (an.top_products && an.top_products.length)
     ? `<div style="margin-top:12px;border-top:1px solid var(--brd);padding-top:10px"><b style="font-size:12px;display:block;margin-bottom:6px">🏆 Eng ko'p sotilganlar</b>` +
-      an.top_products.map((tp, idx) => `<div class="row" style="padding:5px 0"><span style="font-size:12px">${idx + 1}. ${esc(tp.name)}</span><span style="font-size:12px;font-weight:700;color:var(--gold)">${tp.qty} dona</span></div>`).join("") +
+      an.top_products.map((tp, idx) => `<div class="row" style="padding:5px 0"><span style="font-size:12px">${idx + 1}. <span data-raw>${esc(tp.name)}</span></span><span style="font-size:12px;font-weight:700;color:var(--gold-t)">${tp.qty} dona</span></div>`).join("") +
       `</div>` : "";
 
   el("app").innerHTML = `
@@ -617,8 +883,8 @@ function renderStaffDashboard() {
   const promoNews = (cache.news || []).map(n => `
     <div class="row" style="align-items:flex-start">
       <div style="flex:1;min-width:0">
-        <b style="font-size:12.5px">✨ ${esc(n.title)}</b>
-        <div style="font-size:12px;color:var(--fg-m)">${esc(n.body)}</div>
+        <b style="font-size:12.5px">✨ <span data-raw>${esc(n.title)}</span></b>
+        <div style="font-size:12px;color:var(--fg-m)" data-raw>${esc(n.body)}</div>
       </div>
       <button class="btn-sm btn-gold" onclick="copyPlainText(${JSON.stringify(n.title + "\n" + n.body)})">📋</button>
     </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha aksiyalar yo'q — Reklama bo'limidan istalgan mahsulotni ulashing!</div>`;
@@ -630,7 +896,7 @@ function renderStaffDashboard() {
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
             <div style="font-size:11px;color:var(--gold2);font-weight:700">MENING NATIJALARIM (${me.orders_today} / 30 KUN)</div>
-            <b style="font-size:17px">👋 ${esc(adminInfo?.full_name || adminInfo?.username || "Hodim")}</b>
+            <b style="font-size:17px">👋 <span data-raw>${esc(adminInfo?.full_name || adminInfo?.username || "Hodim")}</span></b>
           </div>
           <button class="hdr-btn" onclick="openSelfPwdModal()">🔑 Parol</button>
         </div>
@@ -758,7 +1024,7 @@ function renderProducts() {
     ...(own ? [`<button class="chip${prodFilter === "unpriced" ? " on" : ""}" onclick="prodFilter='unpriced';prodLimit=40;renderProducts()">Narxsiz</button>`] : []),
     `<button class="chip${prodFilter === "lowstk" ? " on" : ""}" onclick="prodFilter='lowstk';prodLimit=40;renderProducts()">📦 Kam qoldiq</button>`,
     `<button class="chip${prodFilter === "oos" ? " on" : ""}" onclick="prodFilter='oos';prodLimit=40;renderProducts()">🔴 Tugagan</button>`,
-    ...cache.categories.map(c => `<button class="chip${prodFilter === c.id ? " on" : ""}" onclick="prodFilter='${c.id}';prodLimit=40;renderProducts()">${esc(c.em || "")} ${esc(c.name)}</button>`),
+    ...cache.categories.map(c => `<button class="chip${prodFilter === c.id ? " on" : ""}" onclick="prodFilter='${c.id}';prodLimit=40;renderProducts()"><span data-raw>${esc(c.name)}</span></button>`),
   ].join("");
 
   const usdRate = Number((cache.storeSettings || {}).usdRate || 0);
@@ -780,15 +1046,15 @@ function renderProducts() {
       <div class="row">
         ${thumbHtml}
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${inStock ? "🟢" : "🔴"} ${esc(p.name)}</div>
-          <div style="font-size:11px;color:var(--fg-m)"><b>${esc(pTxt)}</b>${p.unit ? " / " + esc(p.unit) : ""}${sqBadge} ${p.tag ? "· 🏷 " + esc(p.tag) : ""}</div>
+          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${inStock ? "🟢" : "🔴"} <span data-raw>${esc(p.name)}</span></div>
+          <div style="font-size:11px;color:var(--fg-m)"><b>${esc(pTxt)}</b>${p.unit ? " / " + esc(p.unit) : ""}${sqBadge} ${p.tag ? "· 🏷 <span data-raw>" + esc(p.tag) + "</span>" : ""}</div>
         </div>
         <div style="display:flex;gap:5px">${actsHtml}</div>
       </div>`;
   }).join("") || `<div style="text-align:center;color:var(--fg-m);padding:16px">Hech narsa topilmadi</div>`;
 
   const activeCat = own ? cache.categories.find(c => c.id === prodFilter) : null;
-  const catBar = activeCat ? `<div class="row" style="margin-bottom:8px;background:var(--surf2);padding:8px 10px;border-radius:10px"><span style="font-size:12px"><b>${esc(activeCat.em || "")} ${esc(activeCat.name)}</b></span><button class="btn-sm btn-err" onclick="deleteCategory('${esc(activeCat.id)}','${esc(activeCat.name)}')">🗑 Kategoriyani o'chirish</button></div>` : "";
+  const catBar = activeCat ? `<div class="row" style="margin-bottom:8px;background:var(--surf2);padding:8px 10px;border-radius:10px"><span style="font-size:12px"><b data-raw>${esc(activeCat.name)}</b></span><button class="btn-sm btn-err" onclick="deleteCategory('${esc(activeCat.id)}','${esc(activeCat.name)}')">🗑 Kategoriyani o'chirish</button></div>` : "";
   const moreBtn = list.length > prodLimit ? `<button class="btn-sm btn-navy" style="width:100%;margin-top:8px;padding:10px" onclick="prodLimit+=40;renderProducts()">Yana ko'rish (${list.length - prodLimit} ta qoldi)</button>` : "";
   const topBlock = own
     ? `<div class="grid3" style="margin-bottom:10px">
@@ -816,7 +1082,7 @@ async function openStaffPromoModal(pid) {
   if (!p) return;
   const imgUrl = `${API_BASE}/api/staff/promo-asset/${encodeURIComponent(pid)}?fmt=png&token=${encodeURIComponent(token)}&t=${Date.now()}`;
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:8px">📣 Universal Decor Reklama · ${esc(p.name)}</h3>
+    <h3 style="font-size:16px;margin-bottom:8px">📣 Universal Decor Reklama · <span data-raw>${esc(p.name)}</span></h3>
     <img class="promo-prev" src="${esc(imgUrl)}" alt="Reklama poster">
     <textarea id="spText" rows="5" style="font-size:11.5px;margin-bottom:8px">Yuklanmoqda...</textarea>
     <div class="grid2" style="margin-bottom:8px">
@@ -919,7 +1185,7 @@ function openNewCategoryModal() {
   openModal(`
     <h3>🗂 Yangi kategoriya</h3>
     <div class="grid2">
-      <div class="field"><label>Emoji</label><input id="cEm" value="✨" placeholder="🏛"></div>
+      <div class="field"><label>Emoji</label><input id="cEm" value="✨" placeholder="🏛" data-raw></div>
       <div class="field"><label>Nomi (O'zbekcha) *</label><input id="cName" placeholder="Masalan: Dekor panellar"></div>
     </div>
     <div class="field"><label>Ruscha nomi (ixtiyoriy)</label><input id="cRu" placeholder="Декор панели"></div>
@@ -954,7 +1220,7 @@ async function deleteCategory(cid, name) {
 }
 
 function catOptionsHtml(sel) {
-  return cache.categories.map(c => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.em || "")} ${esc(c.name)}</option>`).join("");
+  return cache.categories.map(c => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.name)}</option>`).join("");
 }
 
 function openNewProductModal() {
@@ -998,7 +1264,7 @@ function openEditProductModal(pid) {
   const curPrice = typeof p.price === "number" ? String(p.price) : (typeof p.usd === "number" ? (p.usd + "$") : (p.priceText || "0"));
   const specsTxt = (p.specs || []).map(s => s.join(": ")).join("\n");
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:10px">✏️ ${esc(p.name)}</h3>
+    <h3 style="font-size:16px;margin-bottom:10px">✏️ <span data-raw>${esc(p.name)}</span></h3>
     <div class="field"><label>Kategoriya</label><select id="epCat">${catOptionsHtml(p.cat)}</select></div>
     <div class="field"><label>Nomi</label><input id="epName" value="${esc(p.name)}"></div>
     <div class="grid2" style="margin-bottom:0">
@@ -1085,9 +1351,9 @@ function renderOrders() {
       : (o.pay_status === "rejected" ? `<span class="badge b-err">💳 Rad</span>` : "")));
     const cc = Number(o.client_confirmed || 0);
     const clientBox = cc === 1
-      ? `<div style="font-size:11px;background:rgba(16,185,129,.12);color:var(--ok);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>✅ Mijoz tasdiqladi · ${"⭐".repeat(Math.max(1, o.client_rating || 5))} (${o.client_rating || 5}/5)</b>${o.client_feedback ? `<br>💬 <i>"${esc(o.client_feedback)}"</i>` : ""}</div>`
+      ? `<div style="font-size:11px;background:rgba(16,185,129,.12);color:var(--ok);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>✅ Mijoz tasdiqladi · ${"⭐".repeat(Math.max(1, o.client_rating || 5))} (${o.client_rating || 5}/5)</b>${o.client_feedback ? `<br>💬 <i data-raw>"${esc(o.client_feedback)}"</i>` : ""}</div>`
       : (cc === -1
-        ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>⚠️ Mijoz muammo bildirdi:</b> <i>${esc(o.client_feedback || "")}</i></div>`
+        ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:9px;padding:6px 9px;margin-bottom:7px"><b>⚠️ Mijoz muammo bildirdi:</b> <i data-raw>${esc(o.client_feedback || "")}</i></div>`
         : (o.status === "pending_client" ? `<div style="font-size:11px;color:var(--warn);margin-bottom:6px">⏳ Mijoz GUI orqali tasdiqlashi kutilmoqda...</div>` : ""));
     const finishBtn = o.status !== "done" && o.status !== "cancelled"
       ? (cc === 1
@@ -1111,14 +1377,14 @@ function renderOrders() {
     return `
       <div class="card"${unclaimed ? ` style="border-color:rgba(16,185,129,.55)"` : ""}>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;cursor:pointer;gap:6px" onclick="toggleOrderDet('${esc(o.order_id)}')">
-          <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · ${esc(o.customer_name)}</b>
+          <b>${o.kind === "delivery" || o.kind === "usta" ? "🚚" : "📦"} №${esc(o.order_id)} · <span data-raw>${esc(o.customer_name)}</span></b>
           <div style="display:flex;gap:4px;flex-wrap:wrap">${payBdg}<span class="badge ${stCls}">${stLbl}</span></div>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ` · <b style="color:var(--gold)">Yangi (qabul qilinmagan)</b>`}</div>
-        ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">📞 ${esc(o.phone)} · 💰 <b>${esc(o.total)}</b> · ${esc(o.created_at)}${o.handled_by ? ` · 👤 <b>@${esc(o.handled_by)}</b>` : ` · <b style="color:var(--gold-t)">Yangi (qabul qilinmagan)</b>`}</div>
+        ${o.delivery_info ? `<div style="font-size:12px;color:var(--gold-t);font-weight:600;margin-bottom:6px">${esc(o.delivery_info)}</div>` : ""}
         ${(o.pickup_photo || o.delivery_photo) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${o.pickup_photo ? `<button class="btn-sm btn-navy" onclick="zoomReceipt('${API_BASE}/api/uploads/${esc(o.pickup_photo)}')">📸 Yuk olingan</button>` : ""}${o.delivery_photo ? `<button class="btn-sm btn-ok" onclick="zoomReceipt('${API_BASE}/api/uploads/${esc(o.delivery_photo)}')">📸 Topshirilgan</button>` : ""}</div>` : ""}
         ${clientBox}
-        ${showDet && o.details_text ? `<div class="ord-det">${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
+        ${showDet && o.details_text ? `<div class="ord-det" data-raw>${esc(o.details_text)}</div>` : `<div style="font-size:11px;color:var(--gold-t);margin-bottom:7px;cursor:pointer" onclick="toggleOrderDet('${esc(o.order_id)}')">▸ Tarkibini ko'rish</div>`}
         <div style="display:flex;gap:5px;flex-wrap:wrap">${actionsHtml}</div>
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">Buyurtmalar yo'q</div>`;
@@ -1130,7 +1396,7 @@ function renderOrders() {
 
 function openMsgModal(oid) {
   const o = cache.orders.find(x => x.order_id === oid) || {};
-  openModal(`<h3 style="font-size:16px;margin-bottom:8px">💬 ${esc(o.customer_name || "Mijoz")} (№${esc(oid)})</h3><textarea id="mCustTxt" rows="3" placeholder="Mijozga xabar yozing..."></textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="sendCustMsg('${esc(oid)}')">Yuborish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
+  openModal(`<h3 style="font-size:16px;margin-bottom:8px">💬 <span data-raw>${esc(o.customer_name || "Mijoz")}</span> (№${esc(oid)})</h3><textarea id="mCustTxt" rows="3" placeholder="Mijozga xabar yozing..."></textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="sendCustMsg('${esc(oid)}')">Yuborish</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
 }
 async function sendCustMsg(oid) {
   const text = el("mCustTxt").value.trim(); if (!text) return;
@@ -1294,7 +1560,7 @@ function renderPayments() {
       ? `<img class="pay-img" src="${fUrl}" onclick="zoomReceipt('${fUrl}')" alt="Chek">`
       : `<a class="btn-sm btn-gold" style="display:inline-block;margin-bottom:8px;text-decoration:none" href="${fUrl}" target="_blank">📄 Chek faylini ochish</a>`;
     const refundBox = p.status === "refunded"
-      ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:8px;padding:7px 9px;margin-top:4px"><b>↩️ Vozvrat qilingan</b> · ${esc(p.refunded_by || "—")} · ${esc(p.refunded_at || "")}${p.refund_reason ? `<br>📝 Sabab: <i>${esc(p.refund_reason)}</i>` : ""}</div>`
+      ? `<div style="font-size:11px;background:rgba(239,68,68,.12);color:var(--err);border-radius:8px;padding:7px 9px;margin-top:4px"><b>↩️ Vozvrat qilingan</b> · ${esc(p.refunded_by || "—")} · ${esc(p.refunded_at || "")}${p.refund_reason ? `<br>📝 Sabab: <i data-raw>${esc(p.refund_reason)}</i>` : ""}</div>`
       : "";
     const actionsRow = p.status === "pending"
       ? `<div style="display:flex;gap:8px"><button class="btn-sm btn-ok" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','approved')">✅ Tasdiqlash</button><button class="btn-sm btn-err" style="flex:1;padding:10px" onclick="reviewPay('${esc(p.pay_id)}','rejected')">❌ Rad etish</button></div>`
@@ -1307,8 +1573,8 @@ function renderPayments() {
           <b>💳 №${esc(p.pay_id)} ${p.order_id ? "(Zakaz №" + esc(p.order_id) + ")" : ""}</b>
           <span class="badge ${cls}">${lbl}</span>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">👤 ${esc(p.customer_name)} (${esc(p.username)})${p.phone ? " · " + esc(p.phone) : ""} · ${esc(p.created_at)}${p.assigned_to ? ` · 👨‍💼 <b>@${esc(p.assigned_to)}</b>` : ""}</div>
-        ${p.order_total ? `<div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px">💰 Buyurtma summasi: ${esc(p.order_total)}</div>` : ""}
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:6px">👤 <span data-raw>${esc(p.customer_name)}</span> (${esc(p.username)})${p.phone ? " · " + esc(p.phone) : ""} · ${esc(p.created_at)}${p.assigned_to ? ` · 👨‍💼 <b>@${esc(p.assigned_to)}</b>` : ""}</div>
+        ${p.order_total ? `<div style="font-size:12px;font-weight:700;color:var(--gold-t);margin-bottom:6px">💰 Buyurtma summasi: ${esc(p.order_total)}</div>` : ""}
         ${mediaHtml}
         ${can("payments.assign") && p.status === "pending" ? `<button class="btn-sm btn-gold" style="width:100%;margin-bottom:7px;padding:8px" onclick="openAssignModal('payment','${esc(p.pay_id)}','${esc(p.assigned_to || "")}')">👤 Hodimga biriktirish ${p.assigned_to ? "(@" + esc(p.assigned_to) + ")" : ""}</button>` : ""}
         ${actionsRow}
@@ -1324,11 +1590,11 @@ async function reviewPay(payId, decision) {
 function openRefundModal(payId, orderId = "", custName = "") {
   openModal(`
     <h3 style="font-size:16px;margin-bottom:6px">↩️ Chekni vozvrat qilish</h3>
-    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px">Chek <b>№${esc(payId)}</b>${orderId ? ` · Zakaz <b>№${esc(orderId)}</b>` : ""}${custName ? ` · 👤 ${esc(custName)}` : ""}</div>
+    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px">Chek <b>№${esc(payId)}</b>${orderId ? ` · Zakaz <b>№${esc(orderId)}</b>` : ""}${custName ? ` · 👤 <span data-raw>${esc(custName)}</span>` : ""}</div>
     <div class="field"><label>Vozvrat sababi</label><textarea id="rfReason" rows="2" placeholder="Masalan: Mijoz mahsulotni qaytardi / summa qaytarildi"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:8px;cursor:pointer"><input id="rfStock" type="checkbox" checked style="width:auto"> 📦 Ombordagi mahsulot qoldig'ini qayta tiklash</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:12px;cursor:pointer"><input id="rfCancel" type="checkbox" checked style="width:auto"> ❌ Zakazni bekor qilingan (Vozvrat) ga o'tkazish</label>
-    <div style="display:flex;gap:8px"><button class="btn" id="rfBtn" style="background:var(--err);color:#fff" onclick="submitRefund('${esc(payId)}')">↩️ Vozvratni tasdiqlash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="rfBtn" style="background:var(--err-solid);color:#fff" onclick="submitRefund('${esc(payId)}')">↩️ Vozvratni tasdiqlash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
   `);
 }
 async function submitRefund(payId) {
@@ -1376,19 +1642,19 @@ function renderAdminCalc() {
     form = `
       <div class="grid2"><div class="field"><label>Xona uzunligi (m)</label><input id="acL" value="5"></div><div class="field"><label>Xona eni (m)</label><input id="acW" value="4"></div></div>
       <div class="grid2"><div class="field"><label>Eshiklar ayrish (m)</label><input id="acDoor" value="0.9"></div><div class="field"><label>Profil uzunligi (m)</label><select id="acPl"><option value="2">2.0 m</option><option value="2.4">2.4 m</option><option value="2.9">2.9 m</option><option value="3">3.0 m</option></select></div></div>
-      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid" data-raw>${prodOpts}</select></div>
       <button class="btn" onclick="calcAdminRun('plintus')">Hisoblash</button>`;
   } else if (admCalcMode === "panel") {
     form = `
       <div class="grid2"><div class="field"><label>Devor eni (m)</label><input id="acWw" value="4"></div><div class="field"><label>Balandligi (m)</label><input id="acWh" value="2.8"></div></div>
       <div class="grid2"><div class="field"><label>Oyna/eshik ayrish (m²)</label><input id="acDed" value="0"></div><div class="field"><label>O'lchami</label><select id="acPs"><option value="0.72">60×120 sm</option><option value="0.36">60×60 sm</option><option value="0.25">50×50 sm</option><option value="3.36">120×280 Polibeton</option></select></div></div>
-      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid" data-raw>${prodOpts}</select></div>
       <button class="btn" onclick="calcAdminRun('panel')">Hisoblash</button>`;
   } else {
     form = `
       <div class="grid2"><div class="field"><label>Devor eni (sm)</label><input id="acRw" value="320"></div><div class="field"><label>Reyka + bo'shliq (sm)</label><input id="acRs" value="12"></div></div>
       <div class="grid2"><div class="field"><label>Devor bo'yi (sm)</label><input id="acRh" value="280"></div><div class="field"><label>Reyka uzunligi (sm)</label><input id="acRl" value="290"></div></div>
-      <div class="field"><label>Mahsulot</label><select id="acPid">${prodOpts}</select></div>
+      <div class="field"><label>Mahsulot</label><select id="acPid" data-raw>${prodOpts}</select></div>
       <button class="btn" onclick="calcAdminRun('reyka')">Hisoblash</button>`;
   }
 
@@ -1435,7 +1701,7 @@ function calcAdminRun(mode) {
     <div class="calc-res-box">
       <div style="font-size:28px;font-weight:800;color:var(--gold2)">${qty} ${esc(unitLbl)}</div>
       <div style="font-size:11px;opacity:.85;margin-top:4px">${esc(note)}</div>
-      ${cost ? `<div style="margin-top:8px;color:var(--gold2);font-weight:700;font-size:13px">💰 ${esc(p.name)}: ${esc(cost)}</div>` : ""}
+      ${cost ? `<div style="margin-top:8px;color:var(--gold2);font-weight:700;font-size:13px">💰 <span data-raw>${esc(p.name)}</span>: ${esc(cost)}</div>` : ""}
       <button class="btn-sm btn-gold" style="margin-top:10px" onclick="copyPlainText(window._admQuote||'')">📋 Mijozga smetani nusxa olish</button>
     </div>`;
 }
@@ -1475,7 +1741,7 @@ function renderSystemTab() {
     const accRows = (cache.staffAccounts || []).map(sa => `
       <div class="row">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:13px">👤 ${esc(sa.full_name)} · <span style="color:var(--gold)">@${esc(sa.username)}</span> <span class="badge b-new" style="cursor:pointer" title="Rolni o'zgartirish" onclick="openStaffRoleModal(${sa.id})">${ROLE_ICONS[sa.perm_role || "sales"] || "👤"} ${ROLE_LABELS[sa.perm_role || "sales"] || "Sotuvchi"}</span></div>
+          <div style="font-weight:700;font-size:13px">👤 <span data-raw>${esc(sa.full_name)}</span> · <span style="color:var(--gold-t)">@${esc(sa.username)}</span> <span class="badge b-new" style="cursor:pointer" title="Rolni o'zgartirish" onclick="openStaffRoleModal(${sa.id})">${ROLE_ICONS[sa.perm_role || "sales"] || "👤"} ${ROLE_LABELS[sa.perm_role || "sales"] || "Sotuvchi"}</span></div>
           <div style="font-size:11px;color:var(--fg-m)">Bo'lim: ${esc(sa.dept_name)} ${sa.tg_user_id ? "· TG ID: " + sa.tg_user_id : "· (TG ID yo'q)"}</div>
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0">
@@ -1490,7 +1756,7 @@ function renderSystemTab() {
     const drvRows = (cache.drivers || []).map(d => `
       <div class="row">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:13px">🚚 ${esc(d.name)} ${d.car ? "· " + esc(d.car) : ""}</div>
+          <div style="font-weight:700;font-size:13px">🚚 <span data-raw>${esc(d.name)} ${d.car ? "· " + esc(d.car) : ""}</span></div>
           <div style="font-size:11px;color:var(--fg-m)">📞 ${esc(d.phone || "—")} ${d.tg_user_id ? "· TG ID: " + d.tg_user_id : "· (TG ID ulanmagan)"}</div>
         </div>
         <button class="btn-sm btn-err" onclick="delDriver(${d.id})">🗑</button>
@@ -1521,7 +1787,7 @@ function renderSystemTab() {
         <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
           <div style="font-size:12px;font-weight:700;margin-bottom:6px">➕ Yangi haydovchi qo'shish (Yandex-uslubidagi panel uchun)</div>
           <div class="field" style="margin-bottom:6px">
-            <select onchange="pickBotUserForStaff(this,'drvTg','drvName')">${_botUsersOptionsHtml(false)}</select>
+            <select data-raw onchange="pickBotUserForStaff(this,'drvTg','drvName')">${_botUsersOptionsHtml(false)}</select>
           </div>
           <div class="grid2" style="margin-bottom:6px">
             <input id="drvName" placeholder="Haydovchi ismi *">
@@ -1539,7 +1805,7 @@ function renderSystemTab() {
       return `
         <div class="row">
           <div style="flex:1;min-width:0">
-            <div style="font-weight:800;font-size:13px">🎟 ${esc(p.code)} · <span style="color:var(--gold)">-${p.discount_pct}%</span> ${badge}</div>
+            <div style="font-weight:800;font-size:13px">🎟 ${esc(p.code)} · <span style="color:var(--gold-t)">-${p.discount_pct}%</span> ${badge}</div>
             <div style="font-size:11px;color:var(--fg-m)">Min: ${fmtSum(p.min_sum || 0)} · Ishlatildi: ${p.used_count || 0}${lim}</div>
           </div>
           <button class="btn-sm btn-err" onclick="delPromo('${esc(p.code)}')">🗑</button>
@@ -1561,10 +1827,10 @@ function renderSystemTab() {
     const ss = cache.storeSettings || {};
     const stk = cache.stickers || {};
     const stickerOpts = fid => `<option value="">— O'chirilgan —</option>` + (stk.stickers || []).map(s => `<option value="${esc(s.file_id)}"${s.file_id === fid ? " selected" : ""}>#${s.slot_idx + 1} ${esc(s.emoji)}</option>`).join("");
-    const stkPreviewStrip = (stk.stickers || []).length ? `<div class="chips" style="margin-bottom:8px">${stk.stickers.map(s => `<div style="text-align:center;flex-shrink:0"><img src="${API_BASE}/api/stickers/file/${s.slot_idx}?token=${encodeURIComponent(token)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:var(--surf2)"><div style="font-size:10px;color:var(--fg-m)">#${s.slot_idx + 1} ${esc(s.emoji)}</div></div>`).join("")}</div>` : "";
+    const stkPreviewStrip = (stk.stickers || []).length ? `<div class="chips" style="margin-bottom:8px">${stk.stickers.map(s => `<div style="text-align:center;flex-shrink:0"><img src="${API_BASE}/api/stickers/file/${s.slot_idx}?token=${encodeURIComponent(token)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:var(--surf2)"><div style="font-size:10px;color:var(--fg-m)" data-raw>#${s.slot_idx + 1} ${esc(s.emoji)}</div></div>`).join("")}</div>` : "";
     const stkRows = (stk.stickers || []).length ? Object.entries(STICKER_EVENT_LABELS).map(([k, lbl]) => {
       const cur = (stk.events && stk.events[k] && stk.events[k].file_id) || "";
-      return `<div class="row"><span style="font-size:12px">${lbl}</span><select style="width:130px;padding:6px" onchange="mapSticker('${k}',this)">${stickerOpts(cur)}</select></div>`;
+      return `<div class="row"><span style="font-size:12px">${lbl}</span><select data-raw style="width:130px;padding:6px" onchange="mapSticker('${k}',this)">${stickerOpts(cur)}</select></div>`;
     }).join("") : `<div style="font-size:12px;color:var(--fg-m);margin-top:6px">Paket linkini kiriting:</div>`;
 
     body = `
@@ -1634,7 +1900,7 @@ function renderSystemTab() {
       <div class="card" style="border-color:rgba(239,68,68,.4)">
         <b style="display:block;margin-bottom:4px;color:var(--err)">🧹 Bazani tozalash (Zakazlar / Cheklar / Chatlar)</b>
         <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Faqat adminning registratsiya parolini kiritish orqali tasdiqlanadi. Mahsulot katalogi va hodimlar saqlanib qoladi.</div>
-        <button class="btn" style="background:var(--err);color:#fff" onclick="openCleanupModal('all')">🧹 Barchasini tozalash</button>
+        <button class="btn" style="background:var(--err-solid);color:#fff" onclick="openCleanupModal('all')">🧹 Barchasini tozalash</button>
       </div>`;
   }
 
@@ -1656,9 +1922,9 @@ function renderBcHtml() {
     const st = BC_STATUS[b.status] || [b.status, "b-new"];
     return `<div class="row" style="align-items:flex-start">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px">${esc(b.title || b.body.slice(0, 40))} <span class="badge ${st[1]}">${st[0]}</span></div>
+        <div style="font-weight:700;font-size:13px"><span data-raw>${esc(b.title || b.body.slice(0, 40))}</span> <span class="badge ${st[1]}">${st[0]}</span></div>
         <div style="font-size:11px;color:var(--fg-m);margin:2px 0">${esc((d.segments || {})[b.segment] || b.segment)} · ${esc(b.run_at_tash || "")}${b.status === "done" || b.status === "sending" ? ` · ✅ ${b.sent || 0}/${b.total || 0}${b.failed ? " · 🚫 " + b.failed : ""}` : ""}</div>
-        <div style="font-size:11.5px;color:var(--fg-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.body)}</div>
+        <div style="font-size:11.5px;color:var(--fg-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-raw>${esc(b.body)}</div>
       </div>
       <div style="display:flex;gap:4px;flex-direction:column;flex-shrink:0">
         <button class="btn-sm btn-navy" onclick="bcTest(${b.id})">🧪 Sinov</button>
@@ -1770,8 +2036,8 @@ function renderPartnersHtml() {
   const rows = list.map(p => `<div class="row" style="align-items:flex-start">
       ${p.logo ? `<img class="thumb" src="${esc(p.logo)}" alt="" style="border-radius:50%">` : `<div class="thumb">🤝</div>`}
       <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px">${esc(p.name)} <span style="color:var(--gold)">${udStars(p.rating)}</span></div>
-        <div style="font-size:11px;color:var(--fg-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.text || "")}</div>
+        <div style="font-weight:700;font-size:13px"><span data-raw>${esc(p.name)}</span> <span style="color:var(--gold-t)">${udStars(p.rating)}</span></div>
+        <div style="font-size:11px;color:var(--fg-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-raw>${esc(p.text || "")}</div>
         <div style="font-size:11px;color:var(--fg-d)">${[p.site && "🌐 " + strip(p.site), p.telegram && "✈️ " + strip(p.telegram), p.instagram && "📸 " + strip(p.instagram)].filter(Boolean).map(esc).join(" · ")} ${(p.photos || []).length ? "· 🖼 " + p.photos.length : ""}</div>
       </div>
       <div style="display:flex;gap:4px;flex-direction:column;flex-shrink:0">
@@ -1781,7 +2047,7 @@ function renderPartnersHtml() {
   const ratingOpts = [5, 4, 3, 2, 1].map(n => `<option value="${n}"${(v.rating || 5) === n ? " selected" : ""}>${udStars(n)} (${n})</option>`).join("");
   return `
     <div class="card">
-      <b style="display:block;margin-bottom:4px">🤝 ${ed ? "Hamkorni tahrirlash: " + esc(ed.name) : "Yangi hamkor qo'shish"}</b>
+      <b style="display:block;margin-bottom:4px">🤝 ${ed ? "Hamkorni tahrirlash: <span data-raw>" + esc(ed.name) + "</span>" : "Yangi hamkor qo'shish"}</b>
       <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Universal Decor bilan ishlagan kompaniyalar do'konning bosh sahifasida "Bizning hamkorlarimiz" bo'limida ko'rinadi.</div>
       <div class="field"><label>Kompaniya nomi *</label><input id="ptName" value="${esc(v.name || "")}" placeholder="Masalan: Mambi Group"></div>
       <div class="grid2" style="margin-bottom:8px">
@@ -1830,7 +2096,7 @@ function renderWorksHtml() {
   const w = cache.works;
   if (!w) return `<div class="card" style="text-align:center;color:var(--fg-m)">Yuklanmoqda...</div>`;
   const rows = w.map(x => `<div class="row"><img class="thumb" src="${esc(x.img)}" alt="" onerror="this.style.visibility='hidden'">
-    <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">${esc(x.title || "—")}</div><div style="font-size:11px;color:var(--fg-m)">${esc(x.text || "")} · ${esc(x.date || "")}</div></div>
+    <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px" data-raw>${esc(x.title || "—")}</div><div style="font-size:11px;color:var(--fg-m)"><span data-raw>${esc(x.text || "")}</span> · ${esc(x.date || "")}</div></div>
     <button class="btn-sm btn-err" onclick="workDel('${esc(x.id)}')">🗑</button></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha ishlar qo'shilmagan</div>`;
   return `
     <div class="card">
@@ -1882,7 +2148,7 @@ async function openNewStaffModal() {
     <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Botga kirgan foydalanuvchidan tanlang <b>yoki</b> Telegram ID / <code>@username</code> kiriting.</div>
     <div class="field">
       <label>👥 Bot foydalanuvchilaridan tanlash</label>
-      <select onchange="pickBotUserForStaff(this,'saTg','saName')">${_botUsersOptionsHtml(true)}</select>
+      <select data-raw onchange="pickBotUserForStaff(this,'saTg','saName')">${_botUsersOptionsHtml(true)}</select>
     </div>
     <div class="field"><label>Telegram ID yoki @username *</label><input id="saTg" type="text" placeholder="6703250073 yoki @username"></div>
     <div class="grid2" style="margin-bottom:0">
@@ -1911,7 +2177,7 @@ const roleOptionsHtml = cur => ["sales", "manager", "accountant", "warehouse"].m
 function openStaffRoleModal(sid) {
   const sa = (cache.staffAccounts || []).find(x => x.id === sid); if (!sa) return;
   openModal(`
-    <h3 style="font-size:16px;margin-bottom:8px">🎭 Rol: ${esc(sa.full_name)}</h3>
+    <h3 style="font-size:16px;margin-bottom:8px">🎭 Rol: <span data-raw>${esc(sa.full_name)}</span></h3>
     <div class="field"><select id="roleSel" onchange="el('roleHint').textContent=ROLE_HINTS[this.value]">${roleOptionsHtml(sa.perm_role || "sales")}</select></div>
     <div id="roleHint" style="font-size:12px;color:var(--fg-m);margin-bottom:10px">${ROLE_HINTS[sa.perm_role || "sales"]}</div>
     <div style="display:flex;gap:8px"><button class="btn" onclick="saveStaffRole(${sid})">✅ Saqlash</button><button class="btn-sm btn-err" onclick="closeModal()">Bekor</button></div>`);
@@ -1943,10 +2209,10 @@ async function openStaffTgModal(sid) {
   }
   openModal(`
     <h3 style="font-size:16px;margin-bottom:8px">🆔 Telegram ulash</h3>
-    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px"><b>${esc(sa.full_name)}</b> (@${esc(sa.username)}) — ro'yxatdan tanlang yoki ID / <code>@username</code> kiriting.</div>
+    <div style="font-size:12px;color:var(--fg-m);margin-bottom:10px"><b data-raw>${esc(sa.full_name)}</b> (@${esc(sa.username)}) — ro'yxatdan tanlang yoki ID / <code>@username</code> kiriting.</div>
     <div class="field">
       <label>👥 Bot foydalanuvchilaridan tanlash</label>
-      <select onchange="pickBotUserForStaff(this,'saEditTg','')">${_botUsersOptionsHtml(false)}</select>
+      <select data-raw onchange="pickBotUserForStaff(this,'saEditTg','')">${_botUsersOptionsHtml(false)}</select>
     </div>
     <div class="field">
       <label>Telegram ID yoki @username</label>
@@ -1997,7 +2263,7 @@ function openCleanupModal(preset = "all") {
     </div>
     <div class="field"><label>📅 Faqat shu sanagacha tozalash (ixtiyoriy — bo'sh = hammasi)</label><input id="clDate" type="date"></div>
     <div class="field"><label>🔑 Registratsiya qilingandagi Admin parolingiz *</label><input id="clPwd" type="password" autocomplete="current-password" placeholder="Admin parolingizni kiriting"></div>
-    <div style="display:flex;gap:8px"><button class="btn" id="clBtn" style="background:var(--err);color:#fff" onclick="submitCleanup()">🧹 Tasdiqlash va tozalash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="clBtn" style="background:var(--err-solid);color:#fff" onclick="submitCleanup()">🧹 Tasdiqlash va tozalash</button><button class="btn-sm btn-navy" onclick="closeModal()">Bekor</button></div>
   `);
 }
 
@@ -2130,7 +2396,7 @@ function renderChatBubbleHtml(m) {
   const body = m.text || (m.media_kind ? `[${m.media_kind}]` : "");
   const oidTag = m.order_id ? ` · №${esc(m.order_id)}` : "";
   return `
-    <div class="chat-bbl ${isCust ? "chat-cust" : "chat-me"}">
+    <div class="chat-bbl ${isCust ? "chat-cust" : "chat-me"}" data-raw>
       <div>${esc(body)}</div>
       <span class="chat-meta">${esc(who)}${oidTag} · ${esc((m.created_at || "").slice(11, 16) || m.created_at || "")}</span>
     </div>`;
@@ -2158,9 +2424,9 @@ function renderChatThreads() {
     const filterOpts = [
       ["", "Barchasi"],
       ["__unassigned__", "🆕 Biriktirilmagan"],
-      ...activeStaff.map(s => [s.username, "👤 " + s.full_name]),
+      ...activeStaff.map(s => [s.username, s.full_name, 1]),
     ];
-    chipsHtml = `<div class="chips">${filterOpts.map(([k, l]) => `<button class="chip${chatFilterStaff === k ? " on" : ""}" onclick="chatFilterStaff='${esc(k)}';loadChats()">${esc(l)}</button>`).join("")}</div>`;
+    chipsHtml = `<div class="chips">${filterOpts.map(([k, l, raw]) => `<button class="chip${chatFilterStaff === k ? " on" : ""}" onclick="chatFilterStaff='${esc(k)}';loadChats()">${raw ? `👤 <span data-raw>${esc(l)}</span>` : esc(l)}</button>`).join("")}</div>`;
   }
 
   const rows = (cache.chats || []).map(t => {
@@ -2172,11 +2438,11 @@ function renderChatThreads() {
     return `
       <div class="card staff-click" onclick="openChatThread(${t.customer_uid})">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
-          <b>👤 ${esc(t.customer_name || ("Mijoz " + t.customer_uid))}</b>
+          <b>👤 <span data-raw>${esc(t.customer_name || ("Mijoz " + t.customer_uid))}</span></b>
           <div style="display:flex;gap:4px;flex-wrap:wrap">${unBadge}${(isOwner() || !t.staff_username) ? stBadge : ""}</div>
         </div>
         <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:5px">${t.phone ? "📞 " + esc(t.phone) + " · " : ""}${t.order_id ? "№" + esc(t.order_id) + " · " : ""}${esc(t.last_at || "")}</div>
-        <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}${esc(t.last_text || "")}</div>
+        <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}<span data-raw>${esc(t.last_text || "")}</span></div>
         ${can("chats.assign") ? `<div style="margin-top:8px;display:flex;justify-content:flex-end" onclick="event.stopPropagation()"><button class="btn-sm btn-gold" onclick="openAssignModal('chat','${t.customer_uid}','${esc(t.staff_username || "")}')">👤 ${t.staff_username ? "Almashtirish" : "Hodimga berish"}</button></div>` : ""}
       </div>`;
   }).join("") || `<div class="card" style="text-align:center;color:var(--fg-m)">${isOwner() ? "Hozircha mijoz xabarlari yo'q" : "Sizga biriktirilgan mijoz xabarlari hozircha yo'q"}</div>`;
@@ -2216,7 +2482,7 @@ async function refreshActiveChatMessages(silent = false) {
           <div style="display:flex;align-items:center;gap:8px;min-width:0">
             <button class="btn-sm btn-navy" onclick="activeChatUid=0;loadChats()">←</button>
             <div style="min-width:0">
-              <div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${esc(c.full_name || ("Mijoz " + activeChatUid))}</div>
+              <div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 <span data-raw>${esc(c.full_name || ("Mijoz " + activeChatUid))}</span></div>
               <div style="font-size:11px;color:var(--fg-m)">${c.phone ? esc(c.phone) + " · " : ""}${res.staff_username ? "@" + esc(res.staff_username) : "Biriktirilmagan"}</div>
             </div>
           </div>
@@ -2251,7 +2517,7 @@ async function openAssignModal(kind, id, curStaff = "") {
   const titleMap = { order: `📦 Zakaz №${id} ni hodimga berish`, payment: `💳 Chek №${id} ni hodimga berish`, chat: `💬 Mijoz chatini hodimga berish` };
   const opts = staff.map(s => `
     <button class="btn-sm ${s.username.toLowerCase() === curStaff.toLowerCase() ? "btn-ok" : "btn-gold"}" style="width:100%;padding:10px;text-align:left;margin-bottom:6px" onclick="submitAssignStaff('${kind}','${esc(id)}','${esc(s.username)}')">
-      👤 <b>${esc(s.full_name)}</b> · @${esc(s.username)} (${esc(s.dept_name || "Sotuv")})
+      👤 <b data-raw>${esc(s.full_name)}</b> · @${esc(s.username)} (${esc(s.dept_name || "Sotuv")})
     </button>`).join("") || `<div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">Avval Tizim → Jamoa & Rollar dan hodim oching.</div>`;
   openModal(`
     <h3 style="font-size:15px;margin-bottom:10px">${esc(titleMap[kind] || "Hodimga biriktirish")}</h3>
@@ -2293,8 +2559,8 @@ function renderStaffProfileModal() {
   const revHtml = revs.map(r => `
     <div class="row" style="align-items:flex-start">
       <div style="flex:1;min-width:0">
-        <div style="font-size:12.5px;font-weight:700">${Number(r.client_confirmed) === 1 ? "⭐".repeat(Math.max(1, r.client_rating || 5)) : "⚠️ Muammo"} · №${esc(r.order_id)} · ${esc(r.customer_name)}</div>
-        <div style="font-size:12px;color:var(--fg-m);margin:2px 0">"${esc(r.client_feedback || "Fikr yozilmagan")}"</div>
+        <div style="font-size:12.5px;font-weight:700">${Number(r.client_confirmed) === 1 ? "⭐".repeat(Math.max(1, r.client_rating || 5)) : "⚠️ Muammo"} · №${esc(r.order_id)} · <span data-raw>${esc(r.customer_name)}</span></div>
+        <div style="font-size:12px;color:var(--fg-m);margin:2px 0" data-raw>"${esc(r.client_feedback || "Fikr yozilmagan")}"</div>
         <div style="font-size:10px;color:var(--fg-m)">💰 ${esc(r.total || "")} · ${esc(r.client_confirmed_at || r.created_at)}</div>
       </div>
     </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);padding:12px 0">Hali mijoz baholari yo'q</div>`;
@@ -2302,8 +2568,8 @@ function renderStaffProfileModal() {
   const chatHtml = ths.map(t => `
     <div class="row" style="cursor:pointer" onclick="inspectStaffCustomerChat(${t.customer_uid})">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:12.5px">👤 ${esc(t.customer_name)} ${t.order_id ? "· №" + esc(t.order_id) : ""}</div>
-        <div style="font-size:11.5px;color:var(--fg-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}${esc(t.last_text || "")}</div>
+        <div style="font-weight:700;font-size:12.5px">👤 <span data-raw>${esc(t.customer_name)}</span> ${t.order_id ? "· №" + esc(t.order_id) : ""}</div>
+        <div style="font-size:11.5px;color:var(--fg-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last_sender_role === "customer" ? "📩 " : "↩️ "}<span data-raw>${esc(t.last_text || "")}</span></div>
       </div>
       <span class="btn-sm btn-gold">Ko'rish</span>
     </div>`).join("") || `<div style="font-size:12px;color:var(--fg-m);padding:12px 0">Hali mijozlar bilan chat yo'q</div>`;
@@ -2311,7 +2577,7 @@ function renderStaffProfileModal() {
   el("modBox").innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <div>
-        <h3 style="font-size:16px">👤 ${esc(st.full_name || st.username)}</h3>
+        <h3 style="font-size:16px">👤 <span data-raw>${esc(st.full_name || st.username)}</span></h3>
         <div style="font-size:11px;color:var(--fg-m)">@${esc(st.username)} · ${esc(st.dept_name || "Sotuv")} · 📦 ${_profData.orders_count || 0} zakaz · ⭐ ${_profData.avg_rating || "—"} (${_profData.reviews_count || 0})</div>
       </div>
       <button class="btn-sm btn-navy" onclick="closeModal()">✖️</button>
@@ -2334,7 +2600,7 @@ async function inspectStaffCustomerChat(uid) {
         <div style="display:flex;align-items:center;gap:8px">
           <button class="btn-sm btn-navy" onclick="renderStaffProfileModal()">←</button>
           <div>
-            <div style="font-weight:800;font-size:13.5px">👤 ${esc(c.full_name || ("Mijoz " + uid))}</div>
+            <div style="font-weight:800;font-size:13.5px">👤 <span data-raw>${esc(c.full_name || ("Mijoz " + uid))}</span></div>
             <div style="font-size:10.5px;color:var(--fg-m)">${esc(c.phone || "")} · Mas'ul: @${esc(res.staff_username || "—")}</div>
           </div>
         </div>
@@ -2410,10 +2676,10 @@ function renderDriverDashboard() {
     return `
       <div class="card" style="${Number(o.tracking_active) === 1 ? "border-color:var(--ok)" : ""}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <b>🚚 №${esc(o.order_id)} · ${esc(o.customer_name || "Mijoz")}</b>
+          <b>🚚 №${esc(o.order_id)} · <span data-raw>${esc(o.customer_name || "Mijoz")}</span></b>
           <span class="badge ${stCls}">${Number(o.tracking_active) === 1 ? "🚕 Yo'lda (Jonli)" : stLbl}</span>
         </div>
-        <div style="font-size:12px;color:var(--fg-m);margin-bottom:5px">📍 <b>Manzil (B):</b> ${esc(o.dest_addr || "Ko'rsatilmagan")}</div>
+        <div style="font-size:12px;color:var(--fg-m);margin-bottom:5px">📍 <b>Manzil (B):</b> <span data-raw>${esc(o.dest_addr || "Ko'rsatilmagan")}</span></div>
         <div style="font-size:12px;color:var(--fg-m);margin-bottom:8px">📞 ${esc(o.phone || "—")} · 💰 <b>${esc(o.total || "")}</b></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${o.status !== "done" ? `<button class="btn-sm btn-gold" style="flex:1;padding:9px" onclick="openDriverMap('${esc(o.order_id)}')">🗺 Jonli Xarita (A → B)</button>` : ""}
@@ -2444,8 +2710,8 @@ function openDriverMap(oid) {
   openModal(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <div>
-        <h3 style="font-size:15px">🚕 Reys №${esc(oid)} · ${esc(o.customer_name || "Mijoz")}</h3>
-        <div style="font-size:11px;color:var(--fg-m)">A: Universal Decor → B: ${esc(o.dest_addr || "Mijoz manzili")}</div>
+        <h3 style="font-size:15px">🚕 Reys №${esc(oid)} · <span data-raw>${esc(o.customer_name || "Mijoz")}</span></h3>
+        <div style="font-size:11px;color:var(--fg-m)">A: Universal Decor → B: <span data-raw>${esc(o.dest_addr || "Mijoz manzili")}</span></div>
       </div>
       <button class="btn-sm btn-navy" onclick="closeModal()">✖️</button>
     </div>
@@ -2631,13 +2897,12 @@ function exitImpersonate() {
 }
 
 (async function init() {
+  try { udApplyTheme(udThemeWanted()); } catch (_) {}
   try { const spent = Date.now() - (window.__udT0 || Date.now()); setTimeout(udSplashEnd, Math.max(2500 - spent, 350)); }
   catch (_) { setTimeout(udSplashEnd, 2500); }
   try {
     if (tg) {
       tg.ready(); tg.expand();
-      if (tg.colorScheme === "dark") document.documentElement.classList.add("dark");
-      try { tg.setHeaderColor("#0B253E"); tg.setBackgroundColor(tg.colorScheme === "dark" ? "#091524" : "#F6F2EA"); } catch (_) {}
       if (tg.BackButton) tg.BackButton.onClick(() => {
         if (el("modOv") && el("modOv").classList.contains("on")) closeModal();
         else if (curTab === "chats" && activeChatUid > 0) { activeChatUid = 0; loadChats(); }
@@ -2708,12 +2973,12 @@ function udEnhancePw(root) {
     b.className = "pw-eye";
     b.setAttribute("aria-label", "Parolni ko'rsatish");
     b.setAttribute("title", "Parolni ko'rsatish / yashirish");
-    b.textContent = "\u{1F441}";
+    b.innerHTML = udIcoSvg("eye");
     b.addEventListener("click", ev => {
       ev.preventDefault();
       const show = inp.type === "password";
       inp.type = show ? "text" : "password";
-      b.textContent = show ? "\u{1F648}" : "\u{1F441}";
+      b.innerHTML = udIcoSvg(show ? "eye-off" : "eye");
       b.setAttribute("aria-label", show ? "Parolni yashirish" : "Parolni ko'rsatish");
       try { inp.focus({ preventScroll: true }); } catch (_) {}
     });
