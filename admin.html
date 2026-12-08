@@ -284,6 +284,16 @@ html.dark .btn-gold{background:rgba(198,163,106,.16)}
 html.dark input,html.dark select,html.dark textarea{background:#0B1A2C}
 html.dark .skel{background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.09) 37%,rgba(255,255,255,.04) 63%);background-size:480px 100%}
 html.dark .ud-splash{background:#071A2D radial-gradient(125% 78% at 50% 40%,#123A5E 0%,#08203A 54%,#04111F 100%)}
+
+/* "Men robot emasman" */
+.nr-check{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;margin:2px 0 4px;background:var(--surf2);border:1px solid var(--brd);border-radius:12px;color:var(--fg);font:inherit;font-size:14px;cursor:pointer;text-align:left}
+.nr-box{flex:none;position:relative;width:24px;height:24px;border:2px solid var(--fg-m);border-radius:5px;background:var(--card);transition:all .2s}
+.nr-check.is-busy .nr-box{border-color:rgba(198,163,106,.25);border-top-color:#C6A36A;border-radius:50%;animation:nr-spin .8s linear infinite}
+.nr-check.is-ok{border-color:#10B981}
+.nr-check.is-ok .nr-box{background:#10B981;border-color:#10B981}
+.nr-check.is-ok .nr-box::after{content:"";position:absolute;left:7px;top:2px;width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.nr-status{font-size:11px;color:var(--fg-m);margin:0 0 12px 2px}
+@keyframes nr-spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -339,7 +349,7 @@ html.dark .ud-splash{background:#071A2D radial-gradient(125% 78% at 50% 40%,#123
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=40"></script>
+<script src="admin.js?v=41"></script>
 <script>/* splash safety net: remove the opening curtain even if app.js failed */setTimeout(function(){try{var c=document.getElementById('udCurtain');if(c&&c.parentNode)c.parentNode.removeChild(c);}catch(e){}},6000);</script>
 </body>
 </html>
