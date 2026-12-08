@@ -676,6 +676,35 @@ button:active{transform:scale(.96)}
 .calc-card{border-radius:22px;box-shadow:0 10px 30px rgba(11,37,62,.08)}
 .calc-tab{transition:transform .15s,background .2s}
 .calc-tab.on{box-shadow:0 6px 16px rgba(179,137,69,.28)}
+
+/* ═══ Bizning hamkorlarimiz ═══ */
+.pt-strip{display:flex;gap:12px;overflow-x:auto;padding:4px 16px 16px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.pt-strip::-webkit-scrollbar{display:none}
+.pt-card{flex:0 0 78%;max-width:320px;scroll-snap-align:start;background:var(--surf);border:1px solid var(--line);border-radius:20px;padding:14px;box-shadow:0 8px 24px rgba(11,37,62,.10);cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:transform .2s}
+.pt-card:active{transform:scale(.98)}
+.pt-top{display:flex;align-items:center;gap:12px}
+.pt-logo{width:52px;height:52px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid var(--gold2);background:var(--surf2)}
+.pt-logo.big{width:72px;height:72px}
+.pt-ph{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:var(--gold)}
+.pt-hd{display:flex;flex-direction:column;min-width:0}
+.pt-hd b{font-size:15px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-stars{color:#E5B44B;font-size:14px;letter-spacing:1px}
+.pt-stars.big{font-size:18px}
+.pt-txt{font-size:12.5px;line-height:1.45;color:var(--fg-m);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pt-thumbs{display:flex;gap:6px}
+.pt-thumbs img{width:33%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--surf2)}
+.pt-links{display:flex;gap:6px;flex-wrap:wrap}
+.pt-link{background:var(--accent-soft);color:var(--accent2);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700}
+.pt-link.big{padding:10px 14px;font-size:13.5px}
+.pt-ov{position:fixed;inset:0;z-index:120;background:rgba(6,10,18,.66);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+.pt-ov.on{opacity:1;pointer-events:auto}
+.pt-modal{position:relative;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:var(--surf);border-radius:24px 24px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px));transform:translateY(40px);transition:transform .32s cubic-bezier(.2,.85,.25,1)}
+.pt-ov.on .pt-modal{transform:none}
+.pt-x{position:absolute;top:12px;right:14px;width:34px;height:34px;border-radius:50%;background:var(--surf2);border:1px solid var(--line);font-size:15px;color:var(--fg)}
+.pt-full{font-size:14px;line-height:1.6;color:var(--fg-m);margin:14px 0}
+.pt-gal{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.pt-gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;cursor:zoom-in;background:var(--surf2)}
+@media (min-width:768px){.pt-card{flex-basis:300px}.pt-ov{align-items:center}.pt-modal{border-radius:24px}}
 </style>
 </head>
 <body>
@@ -891,7 +920,7 @@ button:active{transform:scale(.96)}
 <div class="toast" id="toast"></div>
 
 <script src="products.js?v=31"></script>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 <script>document.body.classList.add('fx');setTimeout(function(){document.body.classList.remove('fx')},1800);</script>
 <script>/* splash safety net: remove the opening curtain even if app.js failed */setTimeout(function(){try{var c=document.getElementById('udCurtain');if(c&&c.parentNode)c.parentNode.removeChild(c);}catch(e){}},6000);</script>
 </body>
