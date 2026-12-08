@@ -1,7 +1,28 @@
 "use strict";
 const tg = window.Telegram ? window.Telegram.WebApp : null;
+/* Telegram-mos dialoglar: iOS WebView'da window.confirm/prompt ishonchsiz */
+function udConfirm(msg) {
+  return new Promise(res => {
+    try { if (tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2")) { tg.showConfirm(String(msg).slice(0, 250), ok => res(!!ok)); return; } } catch (e) {}
+    try { res(window.confirm(msg)); } catch (e) { res(false); }
+  });
+}
+function udPrompt(title, placeholder) {
+  return new Promise(res => {
+    openModal(`<h3 style="font-size:15px;margin-bottom:10px">${esc(title)}</h3>
+      <input id="udPromptIn" placeholder="${esc(placeholder || "")}" style="margin-bottom:10px">
+      <div style="display:flex;gap:8px"><button class="btn" id="udPromptOk">✅ OK</button><button class="btn-sm btn-err" id="udPromptNo">Bekor</button></div>`);
+    const inp = el("udPromptIn");
+    setTimeout(() => inp && inp.focus(), 60);
+    el("udPromptOk").onclick = () => { const v = inp.value; closeModal(); res(v); };
+    el("udPromptNo").onclick = () => { closeModal(); res(null); };
+    inp.onkeydown = e => { if (e.key === "Enter") el("udPromptOk").click(); };
+  });
+}
 const params = new URLSearchParams(location.search);
-let API_BASE = (params.get("api") || localStorage.getItem("ud_api_base") || "").replace(/\/+$/, "");
+// Self-hosted (own HTTPS origin, e.g. <ip>.sslip.io): the API is same-origin. github.io mirror keeps the old tunnel/localStorage logic.
+const SELF_HOSTED = location.protocol === "https:" && !/(^|\.)github\.io$/i.test(location.hostname);
+let API_BASE = (params.get("api") || (SELF_HOSTED ? location.origin : localStorage.getItem("ud_api_base")) || "").replace(/\/+$/, "");
 if (params.get("api")) localStorage.setItem("ud_api_base", API_BASE);
 
 let token = localStorage.getItem("ud_admin_token") || "";
@@ -115,6 +136,11 @@ function readCompressedImage(fileInput, previewId) {
 }
 
 async function refreshApiBaseFromStore() {
+  if (SELF_HOSTED) {
+    // same-origin API: a stale ?api= tunnel URL falls back to our own origin, nothing to fetch
+    if (API_BASE !== location.origin) { API_BASE = location.origin; return true; }
+    return false;
+  }
   try {
     const r = await fetch("store_extra.json?t=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return false;
@@ -908,7 +934,7 @@ async function saveNewCategory() {
 }
 
 async function deleteCategory(cid, name) {
-  if (!confirm(`"${name}" kategoriyasini o'chirilsinmi?`)) return;
+  if (!(await udConfirm(`"${name}" kategoriyasini o'chirilsinmi?`))) return;
   try {
     await api(`/api/categories/${encodeURIComponent(cid)}`, { method: "DELETE" });
     prodFilter = "all";
@@ -1001,7 +1027,7 @@ async function saveEditProduct(pid) {
 
 async function deleteProduct(pid, pName = "") {
   const label = pName ? `"${pName}"` : pid;
-  if (!confirm(`${label} mahsulotini butunlay o'chirasizmi?`)) return;
+  if (!(await udConfirm(`${label} mahsulotini butunlay o'chirasizmi?`))) return;
   try {
     const res = await api(`/api/products/${encodeURIComponent(pid)}`, { method: "DELETE" });
     cache.products = (cache.products || []).filter(x => x.id !== pid);
@@ -1011,7 +1037,7 @@ async function deleteProduct(pid, pName = "") {
   } catch (e) { toast("❌ " + e.message); }
 }
 async function quickPrice(pid) {
-  const v = prompt("Yangi narx (masalan: 25000, 18$ yoki 0 = kelishiladi):");
+  const v = await udPrompt("💲 Yangi narx", "25000, 18$ yoki 0 = kelishiladi");
   if (v === null) return;
   try { await api(`/api/products/${encodeURIComponent(pid)}/price`, { method: "POST", body: JSON.stringify({ raw_price: v }) }); toast("💲 Narx yangilandi"); await loadProducts(); }
   catch (e) { toast("❌ " + e.message); }
@@ -1651,7 +1677,7 @@ async function bcCreate(draft) {
   const body = (el("bcBody")?.value || "").trim();
   if (body.length < 3) { toast("Xabar matnini yozing"); return; }
   const at = el("bcAt")?.value || "";
-  if (!draft && !confirm(at ? "Xabar rejalashtirilsinmi?" : "Xabar hoziroq yuborilsinmi?")) return;
+  if (!draft && !(await udConfirm(at ? "Xabar rejalashtirilsinmi?" : "Xabar hoziroq yuborilsinmi?"))) return;
   try {
     const r = await api("/api/broadcasts", { method: "POST", body: JSON.stringify({
       title: (el("bcTitle")?.value || "").trim(), body, segment: el("bcSeg")?.value || "all", run_at: at, draft,
@@ -1663,8 +1689,8 @@ async function bcCreate(draft) {
   } catch (e) { toast("❌ " + e.message); }
 }
 async function bcTest(id) { try { await api(`/api/broadcasts/${id}/test`, { method: "POST", body: "{}" }); toast("🧪 Sinov xabari sizga yuborildi"); } catch (e) { toast("❌ " + e.message); } }
-async function bcStart(id) { if (!confirm("Barcha tanlangan mijozlarga yuborilsinmi?")) return; try { await api(`/api/broadcasts/${id}/start`, { method: "POST", body: "{}" }); toast("📤 Yuborish boshlanadi"); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
-async function bcDel(id) { if (!confirm("O'chirilsinmi?")) return; try { await api(`/api/broadcasts/${id}`, { method: "DELETE" }); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
+async function bcStart(id) { if (!(await udConfirm("Barcha tanlangan mijozlarga yuborilsinmi?"))) return; try { await api(`/api/broadcasts/${id}/start`, { method: "POST", body: "{}" }); toast("📤 Yuborish boshlanadi"); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
+async function bcDel(id) { if (!(await udConfirm("O'chirilsinmi?"))) return; try { await api(`/api/broadcasts/${id}`, { method: "DELETE" }); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
 async function sendReportNow(me) {
   try { toast("📊 Tayyorlanmoqda..."); const r = await api("/api/report/send" + (me ? "?me=1" : ""), { method: "POST", body: "{}" }); toast(`✅ Yuborildi (${r.sent} ta)`); }
   catch (e) { toast("❌ " + e.message); }
@@ -1702,7 +1728,7 @@ async function workAdd() {
     pendingImg = null; toast("✅ Qo'shildi (~30 soniyada do'konda ko'rinadi)"); cache.works = null; await loadWorks();
   } catch (e) { toast("❌ " + e.message); }
 }
-async function workDel(id) { if (!confirm("Rasm o'chirilsinmi?")) return; try { await api(`/api/works/${encodeURIComponent(id)}`, { method: "DELETE" }); cache.works = null; await loadWorks(); } catch (e) { toast("❌ " + e.message); } }
+async function workDel(id) { if (!(await udConfirm("Rasm o'chirilsinmi?"))) return; try { await api(`/api/works/${encodeURIComponent(id)}`, { method: "DELETE" }); cache.works = null; await loadWorks(); } catch (e) { toast("❌ " + e.message); } }
 
 function _botUsersOptionsHtml(excludeStaff = true) {
   const users = (cache.botUsers || []).filter(u => !excludeStaff || (!u.is_staff && !u.is_admin));
@@ -1886,7 +1912,7 @@ async function submitResetStaffPwd(sid) {
   catch (e) { toast("❌ " + e.message); }
 }
 async function delStaffAcc(sid) {
-  if (!confirm("Hodim akkaunti o'chirilsinmi?")) return;
+  if (!(await udConfirm("Hodim akkaunti o'chirilsinmi?"))) return;
   try { await api(`/api/staff-accounts/${sid}`, { method: "DELETE" }); toast("🗑 O'chirildi"); await loadDepts(); }
   catch (e) { toast("❌ " + e.message); }
 }
@@ -1947,7 +1973,7 @@ async function addDriver() {
   try { await api("/api/drivers", { method: "POST", body: JSON.stringify({ name, phone, car, tg_user_id }) }); toast("✅ Haydovchi qo'shildi"); await loadDepts(); }
   catch (e) { toast("❌ " + e.message); }
 }
-async function delDriver(id) { if (!confirm("Haydovchi o'chirilsinmi?")) return; try { await api(`/api/drivers/${id}`, { method: "DELETE" }); toast("✖️ O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
+async function delDriver(id) { if (!(await udConfirm("Haydovchi o'chirilsinmi?"))) return; try { await api(`/api/drivers/${id}`, { method: "DELETE" }); toast("✖️ O'chirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function addStaff(deptId) { const v = el("st_" + deptId).value.trim(); if (!v) return; const body = v.startsWith("@") || isNaN(Number(v)) ? { username: v } : { user_id: v }; try { await api(`/api/departments/${deptId}/staff`, { method: "POST", body: JSON.stringify(body) }); toast("✅ Biriktirildi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function delStaff(id) { try { await api(`/api/staff/${id}`, { method: "DELETE" }); toast("✖️ Olib tashlandi"); await loadDepts(); } catch (e) { toast("❌ " + e.message); } }
 async function changePwd(closeOnOk = false) {
