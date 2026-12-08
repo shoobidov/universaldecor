@@ -227,6 +227,12 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 .card:hover{box-shadow:0 8px 24px rgba(0,0,0,.09)}
 .badge{transition:transform .15s}.badge:hover{transform:scale(1.06)}
 .skel{border-radius:10px;background:linear-gradient(90deg,rgba(128,128,128,.10) 25%,rgba(128,128,128,.22) 37%,rgba(128,128,128,.10) 63%);background-size:480px 100%;animation:udShimmer 1.2s linear infinite}
+
+/* parol ko'rsatish tugmasi */
+.pw-wrap{position:relative;display:block;width:100%}
+.pw-wrap > input{width:100%;padding-right:46px!important;box-sizing:border-box}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;font-size:18px;line-height:1;padding:6px 8px;cursor:pointer;opacity:.75;z-index:2}
+.pw-eye:hover,.pw-eye:focus{opacity:1}
 </style>
 </head>
 <body>
@@ -281,7 +287,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=37"></script>
+<script src="admin.js?v=38"></script>
 <script>/* splash safety net: remove the opening curtain even if app.js failed */setTimeout(function(){try{var c=document.getElementById('udCurtain');if(c&&c.parentNode)c.parentNode.removeChild(c);}catch(e){}},6000);</script>
 </body>
 </html>
