@@ -1466,7 +1466,7 @@ async function loadDepts() {
 
 function renderSystemTab() {
   const subTabs = [
-    ["team", "👥 Jamoa & Rollar"], ["store", "🏪 Do'kon & Stiker"], ["promos", "🎟 Promokodlar"], ["bc", "📣 Xabarlar"], ["works", "🖼 Ishlar"], ["topics", "🧵 Guruh & Parol"],
+    ["team", "👥 Jamoa & Rollar"], ["store", "🏪 Do'kon & Stiker"], ["promos", "🎟 Promokodlar"], ["bc", "📣 Xabarlar"], ["works", "🖼 Ishlar"], ["partners", "🤝 Hamkorlar"], ["topics", "🧵 Guruh & Parol"],
   ];
   const chips = subTabs.map(([k, l]) => `<button class="chip${sysSub === k ? " on" : ""}" onclick="sysSub='${k}';renderSystemTab()">${l}</button>`).join("");
 
@@ -1595,6 +1595,9 @@ function renderSystemTab() {
   } else if (sysSub === "bc") {
     if (!cache.bc && !cache._bcLoading) { cache._bcLoading = true; loadBc(); }
     body = renderBcHtml();
+  } else if (sysSub === "partners") {
+    if (!cache.partners && !cache._ptLoading) { cache._ptLoading = true; loadPartners(); }
+    body = renderPartnersHtml();
   } else if (sysSub === "works") {
     if (!cache.works && !cache._wkLoading) { cache._wkLoading = true; loadWorks(); }
     body = renderWorksHtml();
@@ -1712,6 +1715,117 @@ async function loadWorks() {
   cache._wkLoading = false;
   if (curTab === "depts" && sysSub === "works") renderSystemTab();
 }
+
+/* ─── 🤝 Bizning hamkorlarimiz ─── */
+let partnerEditId = "";
+let partnerLogoB64 = "";
+let partnerPhotosB64 = [];
+function udCompressFile(file, maxD) {
+  return new Promise((res, rej) => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxD || h > maxD) { if (w >= h) { h = Math.round(h * maxD / w); w = maxD; } else { w = Math.round(w * maxD / h); h = maxD; } }
+        const cvs = document.createElement("canvas"); cvs.width = w; cvs.height = h;
+        cvs.getContext("2d").drawImage(img, 0, 0, w, h);
+        res(cvs.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => rej(new Error("Rasm o'qilmadi"));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => rej(new Error("Fayl o'qilmadi"));
+    reader.readAsDataURL(file);
+  });
+}
+async function partnerPickLogo(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  try { partnerLogoB64 = await udCompressFile(f, 600); const pv = el("ptLogoPrev"); if (pv) { pv.src = partnerLogoB64; pv.style.display = "block"; } }
+  catch (e) { toast("❌ " + e.message); }
+}
+async function partnerPickPhotos(inp) {
+  const files = Array.from(inp.files || []).slice(0, 4);
+  if (!files.length) return;
+  try {
+    partnerPhotosB64 = [];
+    for (const f of files) partnerPhotosB64.push(await udCompressFile(f, 1400));
+    const box = el("ptPhotosPrev");
+    if (box) box.innerHTML = partnerPhotosB64.map(s => `<img src="${s}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join("");
+    if ((inp.files || []).length > 4) toast("Faqat birinchi 4 ta rasm olindi");
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function loadPartners() {
+  try { const r = await api("/api/partners"); cache.partners = r.partners || []; } catch (e) { toast("❌ " + e.message); cache.partners = []; }
+  cache._ptLoading = false;
+  if (curTab === "depts" && sysSub === "partners") renderSystemTab();
+}
+const udStars = n => "★★★★★".slice(0, Math.max(0, Math.min(5, n | 0))) + "☆☆☆☆☆".slice(0, 5 - Math.max(0, Math.min(5, n | 0)));
+function renderPartnersHtml() {
+  const list = cache.partners;
+  if (!list) return `<div class="card" style="text-align:center;color:var(--fg-m)">Yuklanmoqda...</div>`;
+  const ed = partnerEditId ? list.find(x => x.id === partnerEditId) : null;
+  const v = ed || {};
+  const strip = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/^t\.me\//, "@").replace(/^instagram\.com\//, "@");
+  const rows = list.map(p => `<div class="row" style="align-items:flex-start">
+      ${p.logo ? `<img class="thumb" src="${esc(p.logo)}" alt="" style="border-radius:50%">` : `<div class="thumb">🤝</div>`}
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:13px">${esc(p.name)} <span style="color:var(--gold)">${udStars(p.rating)}</span></div>
+        <div style="font-size:11px;color:var(--fg-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.text || "")}</div>
+        <div style="font-size:11px;color:var(--fg-d)">${[p.site && "🌐 " + strip(p.site), p.telegram && "✈️ " + strip(p.telegram), p.instagram && "📸 " + strip(p.instagram)].filter(Boolean).map(esc).join(" · ")} ${(p.photos || []).length ? "· 🖼 " + p.photos.length : ""}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-direction:column;flex-shrink:0">
+        <button class="btn-sm btn-gold" onclick="partnerEdit('${esc(p.id)}')">✏️</button>
+        <button class="btn-sm btn-err" onclick="partnerDel('${esc(p.id)}')">🗑</button>
+      </div></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha hamkorlar qo'shilmagan</div>`;
+  const ratingOpts = [5, 4, 3, 2, 1].map(n => `<option value="${n}"${(v.rating || 5) === n ? " selected" : ""}>${udStars(n)} (${n})</option>`).join("");
+  return `
+    <div class="card">
+      <b style="display:block;margin-bottom:4px">🤝 ${ed ? "Hamkorni tahrirlash: " + esc(ed.name) : "Yangi hamkor qo'shish"}</b>
+      <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Universal Decor bilan ishlagan kompaniyalar do'konning bosh sahifasida "Bizning hamkorlarimiz" bo'limida ko'rinadi.</div>
+      <div class="field"><label>Kompaniya nomi *</label><input id="ptName" value="${esc(v.name || "")}" placeholder="Masalan: Mambi Group"></div>
+      <div class="grid2" style="margin-bottom:8px">
+        <div class="field" style="margin:0"><label>🌐 Sayt</label><input id="ptSite" value="${esc(strip(v.site))}" placeholder="mambi.uz"></div>
+        <div class="field" style="margin:0"><label>⭐ Baho</label><select id="ptRating">${ratingOpts}</select></div>
+        <div class="field" style="margin:0"><label>✈️ Telegram kanal</label><input id="ptTg" value="${esc(strip(v.telegram))}" placeholder="@kanal_nomi"></div>
+        <div class="field" style="margin:0"><label>📸 Instagram</label><input id="ptIg" value="${esc(strip(v.instagram))}" placeholder="@sahifa"></div>
+      </div>
+      <div class="field"><label>📝 Izoh (qanday ish qilindi, natija)</label><textarea id="ptText" rows="4" placeholder="Masalan: 3 ta filialiga 3D panel va fasad dekori o'rnatildi...">${esc(v.text || "")}</textarea></div>
+      <div class="field"><label>🖼 Logotip ${ed && ed.logo ? "(yangisini tanlasangiz almashadi)" : "(ixtiyoriy)"}</label><input type="file" accept="image/*" onchange="partnerPickLogo(this)"><img id="ptLogoPrev" style="display:none;width:72px;height:72px;object-fit:cover;border-radius:50%;margin-top:6px"></div>
+      <div class="field"><label>📷 Rasmlar (4 tagacha) ${ed && (ed.photos || []).length ? "(yangilarini tanlasangiz eskilari almashadi)" : ""}</label><input type="file" accept="image/*" multiple onchange="partnerPickPhotos(this)"><div id="ptPhotosPrev" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="partnerSave()">${ed ? "💾 Saqlash" : "➕ Qo'shish"}</button>
+        ${ed ? `<button class="btn-sm btn-err" onclick="partnerCancel()">Bekor</button>` : ""}
+      </div>
+    </div>
+    <div class="card"><b style="display:block;margin-bottom:8px">🤝 Hamkorlar (${list.length})</b>${rows}</div>`;
+}
+function partnerResetForm() { partnerEditId = ""; partnerLogoB64 = ""; partnerPhotosB64 = []; }
+function partnerEdit(id) { partnerResetForm(); partnerEditId = id; renderSystemTab(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function partnerCancel() { partnerResetForm(); renderSystemTab(); }
+async function partnerSave() {
+  const body = {
+    name: (el("ptName")?.value || "").trim(), site: (el("ptSite")?.value || "").trim(),
+    telegram: (el("ptTg")?.value || "").trim(), instagram: (el("ptIg")?.value || "").trim(),
+    text: (el("ptText")?.value || "").trim(), rating: Number(el("ptRating")?.value || 5),
+  };
+  if (body.name.length < 2) { toast("Kompaniya nomini yozing"); return; }
+  if (partnerLogoB64) body.logo_b64 = partnerLogoB64;
+  if (partnerPhotosB64.length) body.photos_b64 = partnerPhotosB64;
+  try {
+    toast("⏳ Saqlanmoqda...");
+    const path = partnerEditId ? `/api/partners/${encodeURIComponent(partnerEditId)}` : "/api/partners";
+    await api(path, { method: "POST", body: JSON.stringify(body) });
+    toast(partnerEditId ? "✅ Saqlandi" : "✅ Hamkor qo'shildi");
+    partnerResetForm(); cache.partners = null; await loadPartners();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function partnerDel(id) {
+  if (!(await udConfirm("Hamkor o'chirilsinmi?"))) return;
+  try { await api(`/api/partners/${encodeURIComponent(id)}`, { method: "DELETE" }); if (partnerEditId === id) partnerResetForm(); cache.partners = null; await loadPartners(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+
 function renderWorksHtml() {
   const w = cache.works;
   if (!w) return `<div class="card" style="text-align:center;color:var(--fg-m)">Yuklanmoqda...</div>`;
