@@ -1,6 +1,16 @@
 "use strict";
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 /* Telegram-mos dialoglar: iOS WebView'da window.confirm/prompt ishonchsiz */
+/* animatsiyali ochilish (admin.html dagi CSS/SVG) */
+function udSplashEnd() {
+  const c = document.getElementById("udCurtain");
+  if (!c || c.classList.contains("out")) return;
+  c.classList.add("out");
+  let gone = false;
+  const rm = () => { if (gone) return; gone = true; try { c.remove(); } catch (_) {} };
+  c.addEventListener("transitionend", e => { if (e.target === c) rm(); });
+  setTimeout(rm, 750);
+}
 function udConfirm(msg) {
   return new Promise(res => {
     try { if (tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2")) { tg.showConfirm(String(msg).slice(0, 250), ok => res(!!ok)); return; } } catch (e) {}
@@ -2507,7 +2517,8 @@ function exitImpersonate() {
 }
 
 (async function init() {
-  setTimeout(() => { const s = el("udSplash"); if (s) s.remove(); }, 950);
+  try { const spent = Date.now() - (window.__udT0 || Date.now()); setTimeout(udSplashEnd, Math.max(2500 - spent, 350)); }
+  catch (_) { setTimeout(udSplashEnd, 2500); }
   try {
     if (tg) {
       tg.ready(); tg.expand();
