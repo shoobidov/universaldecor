@@ -265,7 +265,19 @@
     }
   },
   "deleted_ids": [],
-  "settings": {},
+  "settings": {
+    "phone": "+998 91 797 58 58",
+    "payTg": "@universaldecorcall",
+    "addr": "Intilish 19, Qibray tumani",
+    "hours": "Har kuni 9:00 – 19:00",
+    "channelUrl": "https://t.me/Universaldecoruzb",
+    "channelName": "@Universaldecoruzb",
+    "igUrl": "https://instagram.com/universaldecor.uz",
+    "igName": "universaldecor.uz",
+    "heroH": "",
+    "usdRate": "",
+    "quietMode": "0"
+  },
   "news": [],
   "api_url": "https://92-5-146-10.sslip.io",
   "active_promos": [],
