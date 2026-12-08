@@ -1635,8 +1635,8 @@ async function submitClientReview(){
 }
 async function submitClientIssue(){
   const txt = (el("revTxt").value || "").trim();
-  const reason = txt || (prompt(lang==="ru"?"Опишите проблему:":"Qanday muammo bor / nima yetib kelmadi?") || "").trim();
-  if(!reason) return;
+  const reason = txt;
+  if(!reason){ toast(lang==="ru"?"Опишите проблему в поле выше":"Muammoni yuqoridagi maydonga yozing"); el("revTxt")?.focus(); return; }
   try{
     await callClientApi("/api/client/report-issue", { oid: revOrderId, reason });
     closeReview();
