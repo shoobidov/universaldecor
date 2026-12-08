@@ -1430,7 +1430,7 @@ async function loadDepts() {
 
 function renderSystemTab() {
   const subTabs = [
-    ["team", "👥 Jamoa & Rollar"], ["store", "🏪 Do'kon & Stiker"], ["promos", "🎟 Promokodlar"], ["topics", "🧵 Guruh & Parol"],
+    ["team", "👥 Jamoa & Rollar"], ["store", "🏪 Do'kon & Stiker"], ["promos", "🎟 Promokodlar"], ["bc", "📣 Xabarlar"], ["works", "🖼 Ishlar"], ["topics", "🧵 Guruh & Parol"],
   ];
   const chips = subTabs.map(([k, l]) => `<button class="chip${sysSub === k ? " on" : ""}" onclick="sysSub='${k}';renderSystemTab()">${l}</button>`).join("");
 
@@ -1556,6 +1556,12 @@ function renderSystemTab() {
         ${stkPreviewStrip}
         ${stkRows}
       </div>`;
+  } else if (sysSub === "bc") {
+    if (!cache.bc && !cache._bcLoading) { cache._bcLoading = true; loadBc(); }
+    body = renderBcHtml();
+  } else if (sysSub === "works") {
+    if (!cache.works && !cache._wkLoading) { cache._wkLoading = true; loadWorks(); }
+    body = renderWorksHtml();
   } else {
     const tp = cache.topics || {};
     body = `
@@ -1595,6 +1601,108 @@ function renderSystemTab() {
 
   el("app").innerHTML = `<div class="wrap"><div class="chips">${chips}</div>${body}</div>`;
 }
+
+/* ─── 📣 Xabarlar (aksiya / yangilik) ─── */
+const BC_STATUS = { draft: ["📝 Qoralama", "b-warn"], scheduled: ["⏰ Rejalashtirilgan", "b-new"], sending: ["📤 Yuborilmoqda", "b-warn"], done: ["✅ Yuborildi", "b-ok"], error: ["❌ Xato", "b-err"] };
+async function loadBc() {
+  try { cache.bc = await api("/api/broadcasts"); } catch (e) { toast("❌ " + e.message); cache.bc = { items: [], segments: {}, counts: {} }; }
+  cache._bcLoading = false;
+  if (curTab === "depts" && sysSub === "bc") renderSystemTab();
+}
+function renderBcHtml() {
+  const d = cache.bc;
+  if (!d) return `<div class="card" style="text-align:center;color:var(--fg-m)">Yuklanmoqda...</div>`;
+  const segOpts = Object.entries(d.segments || {}).map(([k, l]) => `<option value="${k}">${esc(l)} (${(d.counts || {})[k] ?? 0} ta)</option>`).join("");
+  const rows = (d.items || []).map(b => {
+    const st = BC_STATUS[b.status] || [b.status, "b-new"];
+    return `<div class="row" style="align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:13px">${esc(b.title || b.body.slice(0, 40))} <span class="badge ${st[1]}">${st[0]}</span></div>
+        <div style="font-size:11px;color:var(--fg-m);margin:2px 0">${esc((d.segments || {})[b.segment] || b.segment)} · ${esc(b.run_at_tash || "")}${b.status === "done" || b.status === "sending" ? ` · ✅ ${b.sent || 0}/${b.total || 0}${b.failed ? " · 🚫 " + b.failed : ""}` : ""}</div>
+        <div style="font-size:11.5px;color:var(--fg-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.body)}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-direction:column;flex-shrink:0">
+        <button class="btn-sm btn-navy" onclick="bcTest(${b.id})">🧪 Sinov</button>
+        ${b.status === "draft" ? `<button class="btn-sm btn-ok" onclick="bcStart(${b.id})">📤 Yuborish</button>` : ""}
+        ${b.status !== "sending" ? `<button class="btn-sm btn-err" onclick="bcDel(${b.id})">🗑</button>` : ""}
+      </div></div>`;
+  }).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha xabarlar yo'q</div>`;
+  return `
+    <div class="card">
+      <b style="display:block;margin-bottom:4px">📣 Yangi aksiya / yangilik xabari</b>
+      <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Botdan mijozlarga yuboriladi. Pastiga avtomatik «🛍 Do'konni ochish» tugmasi qo'shiladi. Qalin yozish uchun <code>**matn**</code>.</div>
+      <div class="field"><label>Sarlavha (ixtiyoriy)</label><input id="bcTitle" placeholder="🔥 Dekabr aksiyasi"></div>
+      <div class="field"><label>Xabar matni *</label><textarea id="bcBody" rows="5" placeholder="Barcha 3D panellarga -10% chegirma! Aksiya 15-dekabrgacha."></textarea></div>
+      <div class="grid2" style="margin-bottom:8px">
+        <div class="field" style="margin:0"><label>Kimlarga</label><select id="bcSeg">${segOpts}</select></div>
+        <div class="field" style="margin:0"><label>Yuborish vaqti (bo'sh = hozir)</label><input id="bcAt" type="datetime-local"></div>
+      </div>
+      <div class="field"><label>Rasm (ixtiyoriy)</label><input type="file" accept="image/*" onchange="readCompressedImage(this,'bcPrev')"><img id="bcPrev" style="display:none;width:120px;border-radius:10px;margin-top:6px"></div>
+      <div style="display:flex;gap:8px"><button class="btn" onclick="bcCreate(false)">📤 Yuborish / Rejalashtirish</button><button class="btn" style="background:var(--navy);color:#fff" onclick="bcCreate(true)">🧪 Avval qoralama</button></div>
+    </div>
+    <div class="card"><b style="display:block;margin-bottom:8px">📋 So'nggi xabarlar</b>${rows}</div>
+    <div class="card">
+      <b style="display:block;margin-bottom:6px">📊 Kunlik hisobot (PDF + Excel)</b>
+      <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:8px">Har kuni soat 20:00 da ikkala adminga avtomatik keladi. Botda <code>/hisobot</code> deb ham so'rash mumkin.</div>
+      <div style="display:flex;gap:8px"><button class="btn" onclick="sendReportNow(true)">📥 Menga yuborish</button><button class="btn" style="background:var(--navy);color:#fff" onclick="sendReportNow(false)">📨 Ikkala adminga</button></div>
+    </div>`;
+}
+async function bcCreate(draft) {
+  const body = (el("bcBody")?.value || "").trim();
+  if (body.length < 3) { toast("Xabar matnini yozing"); return; }
+  const at = el("bcAt")?.value || "";
+  if (!draft && !confirm(at ? "Xabar rejalashtirilsinmi?" : "Xabar hoziroq yuborilsinmi?")) return;
+  try {
+    const r = await api("/api/broadcasts", { method: "POST", body: JSON.stringify({
+      title: (el("bcTitle")?.value || "").trim(), body, segment: el("bcSeg")?.value || "all", run_at: at, draft,
+      ...(pendingImg ? { img_b64: pendingImg.b64 } : {}),
+    }) });
+    pendingImg = null;
+    toast(draft ? "📝 Qoralama saqlandi — «🧪 Sinov» bilan o'zingizga yuboring" : `✅ Qabul qilindi (${r.recipients} ta mijoz)`);
+    cache.bc = null; await loadBc();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function bcTest(id) { try { await api(`/api/broadcasts/${id}/test`, { method: "POST", body: "{}" }); toast("🧪 Sinov xabari sizga yuborildi"); } catch (e) { toast("❌ " + e.message); } }
+async function bcStart(id) { if (!confirm("Barcha tanlangan mijozlarga yuborilsinmi?")) return; try { await api(`/api/broadcasts/${id}/start`, { method: "POST", body: "{}" }); toast("📤 Yuborish boshlanadi"); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
+async function bcDel(id) { if (!confirm("O'chirilsinmi?")) return; try { await api(`/api/broadcasts/${id}`, { method: "DELETE" }); cache.bc = null; await loadBc(); } catch (e) { toast("❌ " + e.message); } }
+async function sendReportNow(me) {
+  try { toast("📊 Tayyorlanmoqda..."); const r = await api("/api/report/send" + (me ? "?me=1" : ""), { method: "POST", body: "{}" }); toast(`✅ Yuborildi (${r.sent} ta)`); }
+  catch (e) { toast("❌ " + e.message); }
+}
+
+/* ─── 🖼 Bizning ishlar (galereya) ─── */
+async function loadWorks() {
+  try { const r = await api("/api/works"); cache.works = r.works || []; } catch (e) { toast("❌ " + e.message); cache.works = []; }
+  cache._wkLoading = false;
+  if (curTab === "depts" && sysSub === "works") renderSystemTab();
+}
+function renderWorksHtml() {
+  const w = cache.works;
+  if (!w) return `<div class="card" style="text-align:center;color:var(--fg-m)">Yuklanmoqda...</div>`;
+  const rows = w.map(x => `<div class="row"><img class="thumb" src="${esc(x.img)}" alt="" onerror="this.style.visibility='hidden'">
+    <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">${esc(x.title || "—")}</div><div style="font-size:11px;color:var(--fg-m)">${esc(x.text || "")} · ${esc(x.date || "")}</div></div>
+    <button class="btn-sm btn-err" onclick="workDel('${esc(x.id)}')">🗑</button></div>`).join("") || `<div style="font-size:12px;color:var(--fg-m)">Hozircha ishlar qo'shilmagan</div>`;
+  return `
+    <div class="card">
+      <b style="display:block;margin-bottom:4px">🖼 «Bizning ishlar» — yangi rasm</b>
+      <div style="font-size:11.5px;color:var(--fg-m);margin-bottom:10px">Tayyor obyekt rasmi do'konning bosh sahifasida ko'rinadi (mijoz ishonchi uchun).</div>
+      <div class="field"><label>Rasm *</label><input type="file" accept="image/*" onchange="readCompressedImage(this,'wkPrev')"><img id="wkPrev" style="display:none;width:140px;border-radius:10px;margin-top:6px"></div>
+      <div class="grid2" style="margin-bottom:8px">
+        <div class="field" style="margin:0"><label>Sarlavha</label><input id="wkTitle" placeholder="Registon panel — Chilonzor"></div>
+        <div class="field" style="margin:0"><label>Qisqa izoh</label><input id="wkText" placeholder="45 m², 3D panel"></div>
+      </div>
+      <button class="btn" onclick="workAdd()">➕ Qo'shish</button>
+    </div>
+    <div class="card"><b style="display:block;margin-bottom:8px">📸 Qo'shilgan ishlar (${w.length})</b>${rows}</div>`;
+}
+async function workAdd() {
+  if (!pendingImg) { toast("Rasm tanlang"); return; }
+  try {
+    await api("/api/works", { method: "POST", body: JSON.stringify({ img_b64: pendingImg.b64, title: (el("wkTitle")?.value || "").trim(), text: (el("wkText")?.value || "").trim() }) });
+    pendingImg = null; toast("✅ Qo'shildi (~30 soniyada do'konda ko'rinadi)"); cache.works = null; await loadWorks();
+  } catch (e) { toast("❌ " + e.message); }
+}
+async function workDel(id) { if (!confirm("Rasm o'chirilsinmi?")) return; try { await api(`/api/works/${encodeURIComponent(id)}`, { method: "DELETE" }); cache.works = null; await loadWorks(); } catch (e) { toast("❌ " + e.message); } }
 
 function _botUsersOptionsHtml(excludeStaff = true) {
   const users = (cache.botUsers || []).filter(u => !excludeStaff || (!u.is_staff && !u.is_admin));
