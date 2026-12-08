@@ -7,14 +7,96 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Universal Decor — Admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="preload" as="image" href="img/brand_splash.jpg?v=35">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--bg:#F6F2EA;--card:#FFFFFF;--surf2:#EFEAE0;--fg:#0B253E;--fg-m:#5B6578;--navy:#0B253E;--gold:#C6A36A;--gold2:#E5C17D;--brd:#E5DFD3;--ok:#10B981;--err:#EF4444;--warn:#F59E0B;--info:#3B82F6}
 html.dark{--bg:#091524;--card:#102136;--surf2:#172C47;--fg:#F6F2EA;--fg-m:#9AA9BE;--brd:#1F3554}
-.ud-splash{position:fixed;inset:0;z-index:250;background:#0B253E;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.ud-splash img{width:100%;height:100%;max-width:520px;object-fit:contain;display:block}
+.ud-splash{--tg-safe-top:0px}
+.ud-splash{
+  position:fixed;inset:0;z-index:250;cursor:pointer;overflow:hidden;
+  background:#0B253E radial-gradient(125% 78% at 50% 40%,#154269 0%,#0B253E 54%,#06182A 100%);
+  display:flex;align-items:center;justify-content:center;
+}
+.ud-splash.out{opacity:0;transform:scale(1.045);pointer-events:none;transition:opacity .55s ease,transform .55s cubic-bezier(.4,0,.2,1)}
+.ud-splash *{box-sizing:border-box}
+.uds-grid{
+  position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(198,163,106,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(198,163,106,.05) 1px,transparent 1px);
+  background-size:34px 34px;background-position:center center;
+  -webkit-mask-image:radial-gradient(ellipse 70% 55% at 50% 42%,#000 10%,transparent 78%);mask-image:radial-gradient(ellipse 70% 55% at 50% 42%,#000 10%,transparent 78%);
+  animation:udsFade 1.5s ease-out .05s both;
+}
+.uds-glow{
+  position:absolute;left:50%;top:41%;width:130vmin;height:130vmin;max-width:760px;max-height:760px;margin:-65vmin 0 0 -65vmin;pointer-events:none;
+  background:radial-gradient(circle,rgba(198,163,106,.17) 0%,rgba(198,163,106,.05) 38%,transparent 66%);
+  animation:udsFade 1.8s ease-out .35s both;
+}
+.uds-fr{position:absolute;pointer-events:none}
+.uds-fr1{top:calc(16px + var(--tg-content-safe-area-inset-top,var(--tg-safe-top)));left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.uds-fr2{top:calc(24px + var(--tg-content-safe-area-inset-top,var(--tg-safe-top)));left:24px;right:24px;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+.uds-fr i{position:absolute;background:#C6A36A;display:block}
+.uds-fr1 i{opacity:.92}
+.uds-fr2 i{opacity:.5}
+.uds-fr i:nth-child(1){left:0;right:0;top:0;height:1px;transform-origin:0 50%}
+.uds-fr i:nth-child(2){top:0;bottom:0;left:0;width:1px;transform-origin:50% 0}
+.uds-fr i:nth-child(3){left:0;right:0;bottom:0;height:1px;transform-origin:100% 50%}
+.uds-fr i:nth-child(4){top:0;bottom:0;right:0;width:1px;transform-origin:50% 100%}
+.uds-fr1 i:nth-child(odd){animation:udsSx 1s cubic-bezier(.65,0,.3,1) .1s both}
+.uds-fr1 i:nth-child(even){animation:udsSy 1s cubic-bezier(.65,0,.3,1) .1s both}
+.uds-fr2 i:nth-child(odd){animation:udsSx 1s cubic-bezier(.65,0,.3,1) .28s both}
+.uds-fr2 i:nth-child(even){animation:udsSy 1s cubic-bezier(.65,0,.3,1) .28s both}
+.uds-cn{position:absolute;width:7px;height:7px;background:#E5C17D;transform:rotate(45deg);animation:udsPopD .45s cubic-bezier(.34,1.56,.64,1) 1.05s both}
+.uds-cn.c1{left:-3px;top:-3px}
+.uds-cn.c2{right:-3px;top:-3px}
+.uds-cn.c3{right:-3px;bottom:-3px}
+.uds-cn.c4{left:-3px;bottom:-3px}
+.uds-stage{position:relative;display:flex;flex-direction:column;align-items:center;width:100%;padding:0 28px;margin-top:-4vh;text-align:center}
+.uds-mark{width:min(62vw,264px);height:auto;display:block;overflow:visible}
+.uds-mark .m-band{fill:none;stroke:#F6F2EA;stroke-width:14;stroke-linecap:butt;animation:udsDraw .75s cubic-bezier(.55,0,.2,1) .3s both}
+.uds-mark .m-foot{fill:#F6F2EA;animation:udsFade .5s ease-out .3s both}
+.uds-mark .m-thin{fill:none;stroke:#E5C17D;stroke-width:1.7;stroke-linecap:butt}
+.uds-mark .m-l1{animation:udsDraw .8s cubic-bezier(.5,0,.2,1) .6s both}
+.uds-mark .m-l2{animation:udsDraw .8s cubic-bezier(.5,0,.2,1) .72s both}
+.uds-mark .m-v1{stroke:#F6F2EA;stroke-width:1.5;animation:udsDraw .4s ease-out .95s both}
+.uds-mark .m-v2{stroke:#F6F2EA;stroke-width:1.5;animation:udsDraw .4s ease-out 1.05s both}
+.uds-mark .m-win{fill:#F6F2EA;transform-origin:0 0}
+.uds-mark .w1{animation:udsPopS .42s cubic-bezier(.34,1.56,.64,1) 1.1s both}
+.uds-mark .w2{animation:udsPopS .42s cubic-bezier(.34,1.56,.64,1) 1.17s both}
+.uds-mark .w3{animation:udsPopS .42s cubic-bezier(.34,1.56,.64,1) 1.24s both}
+.uds-mark .w4{animation:udsPopS .42s cubic-bezier(.34,1.56,.64,1) 1.31s both}
+.uds-word{
+  font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-weight:600;
+  font-size:clamp(26px,8.6vw,40px);line-height:1;color:#F6F2EA;white-space:nowrap;
+  letter-spacing:.2em;padding-left:.2em;margin-top:20px;
+  animation:udsWord .85s cubic-bezier(.2,.7,.2,1) .95s both;
+}
+.uds-decor{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}
+.uds-decor b{
+  font-weight:700;font-size:13px;line-height:1;letter-spacing:.5em;padding-left:.5em;color:#C6A36A;
+  animation:udsUp .55s ease-out 1.3s both;
+}
+.uds-decor i{display:block;height:1px;width:clamp(28px,11vw,52px)}
+.uds-decor i:first-child{background:linear-gradient(90deg,transparent,#C6A36A);transform-origin:100% 50%;animation:udsSx .55s cubic-bezier(.3,.7,.2,1) 1.35s both}
+.uds-decor i:last-child{background:linear-gradient(270deg,transparent,#C6A36A);transform-origin:0 50%;animation:udsSx .55s cubic-bezier(.3,.7,.2,1) 1.35s both}
+.uds-tag{
+  margin-top:22px;font-size:9.5px;line-height:1.3;font-weight:600;letter-spacing:.34em;padding-left:.34em;
+  text-transform:uppercase;color:rgba(229,193,125,.88);animation:udsUp .6s ease-out 1.55s both;
+}
+.uds-sweep{
+  position:absolute;top:-10%;bottom:-10%;left:0;width:55%;pointer-events:none;opacity:0;
+  background:linear-gradient(100deg,transparent 0%,rgba(255,236,196,.07) 30%,rgba(255,236,196,.17) 50%,rgba(255,236,196,.07) 70%,transparent 100%);
+  transform:translateX(-130%) skewX(-14deg);animation:udsSweep .95s ease-in-out 1.4s both;
+}
+@keyframes udsFade{from{opacity:0}to{opacity:1}}
+@keyframes udsUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes udsSx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes udsSy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes udsDraw{from{stroke-dasharray:170;stroke-dashoffset:170}to{stroke-dasharray:170;stroke-dashoffset:0}}
+@keyframes udsPopS{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+@keyframes udsPopD{from{opacity:0;transform:rotate(45deg) scale(0)}to{opacity:1;transform:rotate(45deg) scale(1)}}
+@keyframes udsWord{from{opacity:0;letter-spacing:.42em;padding-left:.42em;transform:translateY(6px)}to{opacity:1;letter-spacing:.2em;padding-left:.2em;transform:none}}
+@keyframes udsSweep{0%{opacity:0;transform:translateX(-130%) skewX(-14deg)}12%{opacity:1}88%{opacity:1}100%{opacity:0;transform:translateX(240%) skewX(-14deg)}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;padding-bottom:78px}
 .hdr{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(198,163,106,.28)}
@@ -148,9 +230,31 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 </style>
 </head>
 <body>
-<div class="ud-splash" id="udSplash" onclick="this.remove()">
-  <img src="img/brand_splash.jpg?v=35" alt="Universal Decor">
+<div class="ud-splash" id="udCurtain" onclick="(window.udSplashEnd?udSplashEnd():this.remove())" aria-hidden="true">
+  <div class="uds-grid"></div>
+  <div class="uds-glow"></div>
+  <div class="uds-fr uds-fr1"><i></i><i></i><i></i><i></i><u class="uds-cn c1"></u><u class="uds-cn c2"></u><u class="uds-cn c3"></u><u class="uds-cn c4"></u></div>
+  <div class="uds-fr uds-fr2"><i></i><i></i><i></i><i></i></div>
+  <div class="uds-stage">
+    <svg class="uds-mark" viewBox="0 0 240 132" fill="none" role="img" aria-label="Universal Decor">
+      <path class="m-foot" d="M27.4 98.7V120H46V111.5H36V106Z"/>
+      <path class="m-band" d="M32 104L108 38"/>
+      <path class="m-thin m-l1" d="M104 20L214 110"/>
+      <path class="m-thin m-l2" d="M116 44L214 124"/>
+      <path class="m-thin m-v1" d="M186 64V124"/>
+      <path class="m-thin m-v2" d="M200 64V124"/>
+      <g transform="translate(103 101)"><rect class="m-win w1" x="-7" y="-7" width="14" height="14"/></g>
+      <g transform="translate(121 101)"><rect class="m-win w2" x="-7" y="-7" width="14" height="14"/></g>
+      <g transform="translate(103 119)"><rect class="m-win w3" x="-7" y="-7" width="14" height="14"/></g>
+      <g transform="translate(121 119)"><rect class="m-win w4" x="-7" y="-7" width="14" height="14"/></g>
+    </svg>
+    <div class="uds-word">UNIVERSAL</div>
+    <div class="uds-decor"><i></i><b>DECOR</b><i></i></div>
+    <div class="uds-tag">Boshqaruv paneli</div>
+  </div>
+  <div class="uds-sweep"></div>
 </div>
+<script>window.__udT0=Date.now();try{requestAnimationFrame(function(){window.__udT0=Date.now();});}catch(e){}</script>
 <header class="hdr">
   <div class="hdr-l">
     <div class="hdr-logo">UD</div>
@@ -177,6 +281,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--gold)}
 
 <div class="toast" id="toast"></div>
 <div class="mod-ov" id="modOv" onclick="closeModal()"><div class="mod" id="modBox" onclick="event.stopPropagation()"></div></div>
-<script src="admin.js?v=36"></script>
+<script src="admin.js?v=37"></script>
+<script>/* splash safety net: remove the opening curtain even if app.js failed */setTimeout(function(){try{var c=document.getElementById('udCurtain');if(c&&c.parentNode)c.parentNode.removeChild(c);}catch(e){}},6000);</script>
 </body>
 </html>
