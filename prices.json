@@ -28,7 +28,7 @@
     "stock": true
   },
   "UD80_65": {
-    "stock": false,
-    "stock_qty": 0
+    "stock": true,
+    "stock_qty": null
   }
 }
