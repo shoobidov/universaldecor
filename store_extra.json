@@ -309,5 +309,13 @@
   "news": [],
   "api_url": "https://92-5-146-10.sslip.io",
   "active_promos": [],
-  "public_reviews": []
+  "public_reviews": [
+    {
+      "oid": "410127",
+      "name": "Bohodir",
+      "rating": 4,
+      "feedback": "Xushmuomala xodim, Sifatli mahsulot, Tez yetkazildi",
+      "date": "2026-12-10"
+    }
+  ]
 }
