@@ -262,6 +262,9 @@
     },
     "UDP250D": {
       "img": "img/card_UDP250D.jpg"
+    },
+    "PR_qoya_240": {
+      "stock": false
     }
   },
   "deleted_ids": [],
