@@ -103,7 +103,7 @@
       "img": "img/card_FM204.jpg"
     },
     "UD80_65": {
-      "stock": true,
+      "stock": false,
       "stock_qty": null,
       "img": "img/card_UD80_65.jpg"
     },
