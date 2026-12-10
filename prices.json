@@ -32,6 +32,6 @@
     "stock_qty": null
   },
   "PR_qoya_240": {
-    "stock": false
+    "stock": true
   }
 }
