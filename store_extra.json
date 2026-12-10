@@ -265,6 +265,31 @@
     },
     "PR_qoya_240": {
       "stock": false
+    },
+    "PR_qoya_300_6": {
+      "name": "Polurutan Qoya (3×1.20 · 6sm)",
+      "cat": "panel",
+      "unit": "dona",
+      "tag": null,
+      "stock_qty": 100,
+      "stock": true,
+      "price": null,
+      "usd": 110,
+      "priceText": "110 $",
+      "specs": [
+        [
+          "O'lcham",
+          "300 × 120 sm"
+        ],
+        [
+          "Qalinligi",
+          "6 sm"
+        ],
+        [
+          "Material",
+          "Polurutan"
+        ]
+      ]
     }
   },
   "deleted_ids": [],
