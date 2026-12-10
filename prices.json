@@ -33,5 +33,13 @@
   },
   "PR_qoya_240": {
     "stock": false
+  },
+  "PR_qoya_300_6": {
+    "price": null,
+    "usd": 110,
+    "priceText": "110 $",
+    "unit": "dona",
+    "stock": true,
+    "stock_qty": 100
   }
 }
